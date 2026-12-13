@@ -4,6 +4,8 @@ A live candlestick chart engine written from scratch in TypeScript on HTML Canva
 
 ![StockView flagging a suspect print on the replay feed, with the data health panel open](docs/screenshot.png)
 
+**Live demo:** https://stockview-wheat-iota.vercel.app (replay feed; paste a Twelve Data key in Settings for live data) · **Demo video:** [docs/stockview-demo.mp4](docs/stockview-demo.mp4) (4 min 24 s)
+
 No charting library, no UI framework, zero runtime dependencies. It ships two ways:
 
 - **A library**: `dist/stockview.js`, 27 kB gzipped, with a small API (`createChart`, `setHistory`, `pushUpdate`, `resize`, `destroy`). It knows nothing about Twelve Data.

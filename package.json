@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "npm run check && vite build && npm run build:lib",
+    "build": "npm run check && vite build && npm run build:lib && node scripts/copy-examples.mjs",
     "preview": "vite preview",
     "harness": "npm run build:lib && vite --open /examples/harness.html",
     "test": "vitest run",

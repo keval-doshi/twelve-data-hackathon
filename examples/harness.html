@@ -132,7 +132,7 @@
       let shuffle = false;
       let buf = [];
       function send(t) {
-        if (!chart) return;
+        if (!chart || destroyed()) return; // the feed keeps running; a destroyed chart gets nothing until Recreate
         chart.pushUpdate({ ts: t.ts, price: t.price, volume: t.volume });
         if (dup) chart.pushUpdate({ ts: t.ts, price: t.price, volume: t.volume });
       }
