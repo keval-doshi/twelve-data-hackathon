@@ -40,8 +40,10 @@ const defaults: Settings = {
 };
 
 const KEY = 'sv.settings.v2'; // v2: crypto defaults
+const OLD_KEYS = ['sv.settings']; // removed on load so nothing stale is left in storage
 
 export function loadSettings(): Settings {
+  for (const k of OLD_KEYS) storage.remove(k);
   try {
     const raw = storage.get(KEY);
     if (raw) {

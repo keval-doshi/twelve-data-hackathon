@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>StockView + Twelve Data</title>
+    <style>
+      body { margin: 0; font: 13px/1.4 system-ui, sans-serif; color: #0f172a; background: #f6f7fb; }
+      .bar { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 14px; align-items: center; }
+      input, button { font: inherit; padding: 6px 10px; border: 1px solid #cbd5e1; border-radius: 6px; background: #fff; }
+      button { cursor: pointer; }
+      #box { margin: 0 14px; height: 70vh; background: #fff; border: 1px solid #e5e7eb; border-radius: 10px; overflow: hidden; }
+      #status { color: #475569; }
+    </style>
+  </head>
+  <body>
+    <!-- The whole integration: createChart + connectTwelveData. The key stays in this tab's memory only. -->
+    <div class="bar">
+      <input id="key" type="password" placeholder="Twelve Data API key" autocomplete="off" size="30" />
+      <input id="symbol" value="BTC/USD" size="10" />
+      <button id="go">Connect</button>
+      <button id="m1">1m</button><button id="m5">5m</button><button id="h1">1h</button>
+      <button id="stop">Destroy</button>
+      <span id="status">not connected</span>
+    </div>
+    <div id="box"></div>
+    <script type="module">
+      import { createChart } from '../dist/stockview.js';
+      import { connectTwelveData } from '../dist/stockview-twelvedata.js';
+
+      const $ = (id) => document.getElementById(id);
+      let chart = null;
+      const say = (t) => ($('status').textContent = t);
+
+      $('go').onclick = () => {
+        chart?.destroy(); // also disconnects the adapter attached to it
+        const apiKey = $('key').value.trim();
+        const symbol = $('symbol').value.trim();
+        if (!apiKey) return say('enter a key first');
+        chart = createChart($('box'), { interval: '1m', symbol });
+        connectTwelveData(chart, {
+          apiKey,
+          symbol,
+          onStatus: (s) => say(s.state + (s.attempt ? ` (attempt ${s.attempt})` : '')),
+          onError: (m) => say('error: ' + m),
+        });
+      };
+      for (const [id, tf] of [['m1', '1m'], ['m5', '5m'], ['h1', '1h']]) $(id).onclick = () => chart?.setTimeframe(tf);
+      $('stop').onclick = () => {
+        chart?.destroy();
+        say('destroyed: ' + JSON.stringify(chart?.debugResources() ?? {}));
+        chart = null;
+      };
+    </script>
+  </body>
+</html>

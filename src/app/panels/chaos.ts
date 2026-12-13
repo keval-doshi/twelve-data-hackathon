@@ -1,5 +1,6 @@
 // Chaos lab: break the replay feed on purpose, then prove the chart still came out right
 // against a hidden ground-truth aggregator. One button per real-world incident.
+import { TF_MS } from '../../core/types';
 import type { App } from '../context';
 import { icons } from '../browser';
 
@@ -54,6 +55,15 @@ const PRESETS: Preset[] = [
     run: (app) => {
       app.hub.replay?.drop(4500);
       return 'Connection dropped. Reconnecting → Backfilling → Live.';
+    },
+  },
+  {
+    id: 'gap',
+    label: 'Missing interval',
+    title: 'Three intervals with no trades at all: no candles are invented, the time axis marks the gap',
+    run: (app) => {
+      app.hub.replay?.skip(3 * TF_MS[app.chart.getState().timeframe]);
+      return 'Three intervals skipped. Candles keep their spacing; a break mark on the time axis shows the missing time.';
     },
   },
   {

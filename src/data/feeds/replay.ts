@@ -144,6 +144,11 @@ export class ReplayFeed extends BaseFeed {
     sim.boostLeft = n * 2;
   }
 
+  /** Missing interval: the market clock jumps ahead and nothing trades in between. No candles exist for that time. */
+  skip(ms: number): void {
+    for (const sim of this.sims.values()) sim.ts += ms;
+  }
+
   /** Open-bell burst: `n` ticks in one second. */
   burst(n = 500): void {
     const batches = 10;

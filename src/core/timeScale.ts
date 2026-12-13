@@ -121,3 +121,15 @@ export function indexOfTime(candles: Candle[], t: Ms): number {
   }
   return ans;
 }
+
+/**
+ * Missing intervals. The rule: never invent flat candles for time nobody traded (or the feed lost);
+ * candles keep their index spacing and the hole is marked instead. Returns each index i in [from, to]
+ * whose candle starts more than one interval after candle i - 1.
+ */
+export function gapIndices(candles: { t: number }[], from: number, to: number, intervalMs: number): number[] {
+  const out: number[] = [];
+  const limit = intervalMs * 1.5;
+  for (let i = Math.max(1, from); i <= to && i < candles.length; i++) if (candles[i].t - candles[i - 1].t > limit) out.push(i);
+  return out;
+}

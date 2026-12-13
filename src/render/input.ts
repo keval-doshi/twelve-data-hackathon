@@ -1,6 +1,8 @@
 // Pointer, wheel, touch and keyboard -> engine commands. No chart maths here:
 // a Flutter host would send the same commands (pan(dx), zoomAt(x, factor)) from its own gestures.
-import { listen } from './track';
+import type { Disposer } from './track';
+
+const LONG_PRESS_MS = 300;
 
 export interface Mods {
   shift: boolean;
@@ -22,7 +24,7 @@ export interface InputHandlers {
   key(cmd: KeyCommand): void;
 }
 
-export function attachInput(el: HTMLElement, h: InputHandlers): () => void {
+export function attachInput(el: HTMLElement, h: InputHandlers, d: Disposer): () => void {
   const pts = new Map<number, { x: number; y: number }>();
   let dragging = false;
   let moved = false;
@@ -30,6 +32,13 @@ export function attachInput(el: HTMLElement, h: InputHandlers): () => void {
   let downY = 0;
   let pinchDist = 0;
   let pinchMid = 0;
+  // Touch has no hover: a long press (300 ms without moving) turns the finger into a crosshair until it lifts.
+  let inspecting = false;
+  let cancelPress: (() => void) | null = null;
+  const endPress = () => {
+    cancelPress?.();
+    cancelPress = null;
+  };
 
   const pos = (e: { clientX: number; clientY: number }) => {
     const r = el.getBoundingClientRect();
@@ -51,8 +60,22 @@ export function attachInput(el: HTMLElement, h: InputHandlers): () => void {
       moved = false;
       downX = p.x;
       downY = p.y;
+      inspecting = false;
+      endPress();
+      if (e.pointerType === 'touch') {
+        cancelPress = d.timeout(() => {
+          cancelPress = null;
+          if (!dragging || moved || pts.size !== 1) return;
+          inspecting = true;
+          const at = Array.from(pts.values())[0];
+          h.hover(at.x, at.y);
+        }, LONG_PRESS_MS);
+      }
       h.dragStart(p.x, p.y, mods(e));
     } else if (pts.size === 2) {
+      endPress();
+      if (inspecting) h.leave();
+      inspecting = false;
       const [a, b] = Array.from(pts.values());
       pinchDist = Math.hypot(a.x - b.x, a.y - b.y);
       pinchMid = (a.x + b.x) / 2;
@@ -80,7 +103,10 @@ export function attachInput(el: HTMLElement, h: InputHandlers): () => void {
       const dx = p.x - prev.x;
       const dy = p.y - prev.y;
       pts.set(e.pointerId, p);
-      if (!moved && Math.hypot(p.x - downX, p.y - downY) < 3) return; // tolerate a shaky click
+      if (inspecting) return h.hover(p.x, p.y); // long-press crosshair follows the finger, the chart stays put
+      const slop = e.pointerType === 'touch' ? 8 : 3;
+      if (!moved && Math.hypot(p.x - downX, p.y - downY) < slop) return; // tolerate a shaky click
+      endPress();
       moved = true;
       h.drag(p.x, p.y, dx, dy);
       if (e.pointerType === 'mouse') h.hover(p.x, p.y);
@@ -99,9 +125,11 @@ export function attachInput(el: HTMLElement, h: InputHandlers): () => void {
     if (!had) return;
     if (pts.size === 0 && dragging) {
       dragging = false;
+      endPress();
       const p = pos(e);
       h.dragEnd(p.x, p.y);
-      if (!moved && e.type === 'pointerup') h.click(p.x, p.y, mods(e));
+      if (!moved && !inspecting && e.type === 'pointerup') h.click(p.x, p.y, mods(e));
+      inspecting = false;
       if (e.pointerType === 'touch') h.leave();
     }
   };
@@ -145,18 +173,20 @@ export function attachInput(el: HTMLElement, h: InputHandlers): () => void {
     }
   };
 
-  el.style.touchAction = 'none';
+  el.style.touchAction = 'none'; // the chart owns one-finger pan and two-finger pinch; the page does not scroll under it
   const offs = [
-    listen(el, 'pointerdown', onDown as EventListener),
-    listen(el, 'pointermove', onMove as EventListener),
-    listen(el, 'pointerup', onUp as EventListener),
-    listen(el, 'pointercancel', onUp as EventListener),
-    listen(el, 'pointerleave', onLeave),
-    listen(el, 'wheel', onWheel as EventListener, { passive: false }),
-    listen(el, 'dblclick', onDbl as EventListener),
-    listen(el, 'keydown', onKey as EventListener),
+    d.listen(el, 'pointerdown', onDown as EventListener),
+    d.listen(el, 'pointermove', onMove as EventListener),
+    d.listen(el, 'pointerup', onUp as EventListener),
+    d.listen(el, 'pointercancel', onUp as EventListener),
+    d.listen(el, 'pointerleave', onLeave),
+    d.listen(el, 'wheel', onWheel as EventListener, { passive: false }),
+    d.listen(el, 'dblclick', onDbl as EventListener),
+    d.listen(el, 'keydown', onKey as EventListener),
+    d.listen(el, 'contextmenu', (e) => e.preventDefault()), // a long press must not open the browser menu
   ];
   return () => {
+    endPress();
     for (const off of offs) off();
     pts.clear();
   };

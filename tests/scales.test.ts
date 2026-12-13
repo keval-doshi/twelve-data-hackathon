@@ -80,3 +80,25 @@ describe('time scale', () => {
     expect(ticks.some((t) => /^\d\d:\d\d$/.test(t.label))).toBe(true);
   });
 });
+
+describe('missing intervals', () => {
+  it('marks the gap and keeps time labels on the right candles', async () => {
+    const { gapIndices, timeTicks } = await import('../src/core/timeScale');
+    const MIN = 60_000;
+    const t0 = Date.UTC(2026, 11, 14, 10, 0);
+    // 60 one-minute candles, then 3 minutes with nothing (10:60..10:62 missing), then 60 more
+    const cs = Array.from({ length: 120 }, (_, i) => ({ t: t0 + (i < 60 ? i : i + 3) * MIN }));
+    expect(gapIndices(cs, 0, 119, MIN)).toEqual([60]);
+    expect(gapIndices(cs, 61, 119, MIN)).toEqual([]);
+    // every label still names the time of the candle it sits on: index spacing, no invented candles
+    const x = (i: number) => i * 8;
+    const ticks = timeTicks(cs as never, 0, 119, x);
+    expect(ticks.length).toBeGreaterThan(2);
+    for (const tk of ticks) {
+      const i = Math.round(tk.x / 8);
+      const d = new Date(cs[i].t);
+      const hhmm = String(d.getUTCHours()).padStart(2, '0') + ':' + String(d.getUTCMinutes()).padStart(2, '0');
+      if (/^\d\d:\d\d$/.test(tk.label)) expect(tk.label).toBe(hhmm);
+    }
+  });
+});

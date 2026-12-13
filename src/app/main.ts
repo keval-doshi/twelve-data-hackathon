@@ -121,6 +121,7 @@ if (settings.rsi) chart.addIndicator({ type: 'rsi', period: 14 });
 chart.setScaleMode(settings.scaleMode);
 chart.setChartType(settings.chartType);
 chart.setAlerts(settings.alerts[settings.symbol] ?? []);
+chart.setMarkGaps(!!hub.info(settings.symbol).alwaysOpen); // only for markets that never close: a stock's nights are not gaps
 
 const quotes = new Map<string, Quote>();
 // Day high / low. `pend` holds a tick that broke the range by more than 1% in one step: it only counts
@@ -178,6 +179,7 @@ function setSymbol(symbol: string): void {
   saveSettings(settings);
   chart.setSymbol(symbol);
   chart.setAlerts(settings.alerts[symbol] ?? []);
+  chart.setMarkGaps(!!hub.info(symbol).alwaysOpen);
   fetchQuote(symbol);
   renderHeader();
   renderWatchlist();
@@ -893,7 +895,7 @@ fetch('/fixtures/ticks.json')
       if (demo.includes('chaos')) chaos.toggle(true);
       if (demo.includes('analogs')) openAnalogs(app);
       if (demo.includes('settings')) openSettings(app);
-      for (const id of ['scam', 'drop', 'wrong', 'burst', 'dupshuffle', 'real', 'stale']) if (demo.includes(id)) chaos.fire(id);
+      for (const id of ['scam', 'drop', 'wrong', 'burst', 'dupshuffle', 'real', 'stale', 'gap']) if (demo.includes(id)) chaos.fire(id);
       if (demo.includes('hover')) {
         const host = $('#chart').firstElementChild as HTMLElement;
         const r = host.getBoundingClientRect();

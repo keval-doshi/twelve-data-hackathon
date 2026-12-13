@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>StockView embedded</title>
+    <style>
+      body { margin: 0; padding: 16px; font: 14px/1.5 system-ui, sans-serif; color: #0f172a; background: #eef0f4; }
+      p { max-width: 70ch; }
+      .row { display: flex; flex-wrap: wrap; gap: 16px; }
+      iframe { border: 1px solid #cbd5e1; border-radius: 10px; background: #fff; }
+    </style>
+  </head>
+  <body>
+    <h1 style="font-size: 18px">StockView in embedded views</h1>
+    <p>The same harness inside two iframes: a wide one and a phone-sized one. Each frame has its own chart, its own listeners and its own data. Nothing is shared through globals, so the two cannot interfere.</p>
+    <div class="row">
+      <iframe src="./harness.html?auto=1" title="Harness, desktop size" width="900" height="720"></iframe>
+      <iframe src="./harness.html?auto=1" title="Harness, phone size" width="390" height="720"></iframe>
+    </div>
+  </body>
+</html>

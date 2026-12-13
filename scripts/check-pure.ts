@@ -29,9 +29,19 @@ function strip(src) {
 
 let failed = false;
 let files = 0;
+// The engine and the data layer must not reach up into renderers, the app shell, adapters or the library entry.
+const UPWARD = /from\s+['"](?:\.\.?\/)+(?:adapters|render|app|index)(?:\/|['"])/;
 for (const root of ROOTS) {
   for (const file of walk(root)) {
     files++;
+    readFileSync(file, 'utf8')
+      .split('\n')
+      .forEach((line, i) => {
+        if (UPWARD.test(line)) {
+          failed = true;
+          console.error(`${file}:${i + 1}  imports from an upper layer: ${line.trim()}`);
+        }
+      });
     strip(readFileSync(file, 'utf8'))
       .split('\n')
       .forEach((line, i) => {
@@ -57,4 +67,4 @@ if (failed) {
   console.error('\ncheck-pure FAILED');
   process.exit(1);
 }
-console.log(`check-pure OK: ${files} files in ${ROOTS.join(' and ')} are free of browser APIs; no charting library in package.json`);
+console.log(`check-pure OK: ${files} files in ${ROOTS.join(' and ')} are free of browser APIs and import nothing from render, app or adapters; no charting library in package.json`);

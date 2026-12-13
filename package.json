@@ -5,16 +5,31 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "npm run check && vite build",
+    "build": "npm run check && vite build && npm run build:lib",
     "preview": "vite preview",
+    "harness": "npm run build:lib && vite --open /examples/harness.html",
     "test": "vitest run",
     "check": "node scripts/check-pure.ts && tsc --noEmit && tsc --noEmit -p tsconfig.pure.json",
     "fixtures": "node --env-file-if-exists=.env scripts/save-fixtures.mjs",
-    "record": "node --env-file-if-exists=.env scripts/record-ticks.mjs"
+    "record": "node --env-file-if-exists=.env scripts/record-ticks.mjs",
+    "build:lib": "vite build -c vite.lib.config.ts && vite build -c vite.lib.config.ts --mode adapter && tsc -p tsconfig.lib.json && node scripts/lib-size.mjs"
   },
   "devDependencies": {
+    "happy-dom": "^21.0.4",
     "typescript": "^5.7.0",
     "vite": "^6.0.0",
     "vitest": "^3.0.0"
+  },
+  "module": "dist/stockview.js",
+  "types": "dist/stockview.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/stockview.d.ts",
+      "import": "./dist/stockview.js"
+    },
+    "./twelvedata": {
+      "types": "./dist/stockview-twelvedata.d.ts",
+      "import": "./dist/stockview-twelvedata.js"
+    }
   }
 }

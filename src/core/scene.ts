@@ -13,7 +13,7 @@ import {
 } from './types';
 import { visibleRange, xOfIndex, type Viewport } from './viewport';
 import { autoRange, priceTicks, priceToY, yToPrice, type PriceScale, type ScaleMode } from './priceScale';
-import { indexOfTime, timeTicks } from './timeScale';
+import { gapIndices, indexOfTime, timeTicks } from './timeScale';
 import { computeLayout, inRect, type Layout } from './layout';
 import { fmtFull, formatPct, formatPrice, formatVolume, textWidth } from './format';
 import type { Anomaly, AnomalyKind } from './detector';
@@ -87,6 +87,7 @@ export interface ChartState {
   draft: Drawing | null;
   alerts: { id: string; price: number }[];
   message: string | null;
+  markGaps?: boolean; // mark missing intervals on the time axis (markets that never close)
 }
 
 export interface Frame {
@@ -448,6 +449,20 @@ export function buildBase(f: Frame, th: Theme = lightTheme): { prims: Prim[]; ho
     if (marks.ticks.length) P.push({ k: 'rects', d: marks.ticks, fill: '#86efac' });
     if (marks.backfill.length) P.push({ k: 'rects', d: marks.backfill, fill: '#3b82f6' });
     if (marks.revised.length) P.push({ k: 'rects', d: marks.revised, fill: '#f97316' });
+  }
+  // Missing intervals: index spacing is kept (no invented candles); a break mark on the time axis and a
+  // faint dashed line show where time is missing.
+  if (s.markGaps && bs >= 2) {
+    const lines: number[] = [];
+    const marks: number[] = [];
+    for (const i of gapIndices(cs, f.from, f.to, TF_MS[s.timeframe])) {
+      const x = f.x(i) - bs / 2;
+      if (x < 2 || x > pw - 2) continue;
+      lines.push(x, L.main.y, x, L.timeAxis.y);
+      marks.push(x - 3, L.timeAxis.y + 5, x - 1, L.timeAxis.y - 3, x + 1, L.timeAxis.y + 5, x + 3, L.timeAxis.y - 3);
+    }
+    if (lines.length) P.push({ k: 'segs', d: lines, stroke: 'rgba(100,116,139,0.35)', width: 1, dash: [2, 4] });
+    if (marks.length) P.push({ k: 'segs', d: marks, stroke: '#64748b', width: 1.5 });
   }
   return { prims: P, hot };
 }

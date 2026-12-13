@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>StockView harness</title>
+    <style>
+      * { box-sizing: border-box; }
+      body { margin: 0; font: 13px/1.4 system-ui, sans-serif; color: #0f172a; background: #f6f7fb; }
+      header { padding: 10px 14px; background: #fff; border-bottom: 1px solid #e5e7eb; }
+      header b { font-size: 15px; }
+      header span { color: #64748b; margin-left: 8px; }
+      .bar { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 14px; align-items: center; }
+      .bar i { width: 1px; height: 22px; background: #d8dce6; margin: 0 4px; }
+      button { font: inherit; padding: 6px 10px; border: 1px solid #cbd5e1; border-radius: 6px; background: #fff; cursor: pointer; }
+      button:hover { background: #f1f5f9; }
+      button.on { background: #7c3aed; border-color: #7c3aed; color: #fff; }
+      button:disabled { opacity: 0.45; cursor: default; }
+      main { display: flex; flex-wrap: wrap; gap: 12px; padding: 0 14px 14px; }
+      #stage { flex: 1 1 520px; min-width: 0; }
+      #box { width: 100%; height: 460px; background: #fff; border: 1px solid #e5e7eb; border-radius: 10px; overflow: hidden; }
+      aside { flex: 0 0 270px; display: grid; gap: 10px; align-content: start; }
+      .card { background: #fff; border: 1px solid #e5e7eb; border-radius: 10px; padding: 10px 12px; }
+      .card h3 { margin: 0 0 6px; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; color: #64748b; }
+      pre { margin: 0; font: 12px/1.5 ui-monospace, Consolas, monospace; white-space: pre-wrap; }
+      .ok { color: #15803d; font-weight: 600; }
+      .bad { color: #b91c1c; font-weight: 600; }
+      #log { max-height: 120px; overflow: auto; color: #475569; }
+    </style>
+  </head>
+  <body>
+    <header><b>StockView harness</b><span>plain HTML, one module script, only <code>dist/stockview.js</code>. Nothing here touches chart internals.</span></header>
+
+    <div class="bar">
+      <button id="load">Load history (500)</button>
+      <button id="feed">Start feed (1 tick/s)</button>
+      <button id="fast" title="Simulated time runs 30× faster, so candles close every 2 seconds">Speed 30×</button>
+      <i></i>
+      <button id="dup" title="Every tick is sent twice">Duplicate</button>
+      <button id="shuffle" title="Ticks are sent in random order, five at a time">Shuffle</button>
+      <button id="skip" title="The feed goes silent for 3 minutes of market time">Skip 3 minutes</button>
+      <i></i>
+      <button data-tf="1m" class="on">1m</button>
+      <button data-tf="5m">5m</button>
+      <button data-tf="1h">1h</button>
+      <i></i>
+      <button id="w400">Resize 400 px</button>
+      <button id="w100">Resize 100%</button>
+      <i></i>
+      <button id="destroy">Destroy</button>
+      <button id="recreate">Recreate</button>
+      <button id="cycle" title="Create and destroy 100 charts, then check nothing is left">Destroy / Recreate × 100</button>
+    </div>
+
+    <main>
+      <div id="stage"><div id="box"></div></div>
+      <aside>
+        <div class="card"><h3>Health</h3><pre id="health">–</pre></div>
+        <div class="card"><h3>Resources (debugResources)</h3><pre id="res">–</pre></div>
+        <div class="card"><h3>Log</h3><pre id="log"></pre></div>
+      </aside>
+    </main>
+
+    <script type="module">
+      import { createChart } from '../dist/stockview.js';
+
+      const $ = (id) => document.getElementById(id);
+      const box = $('box');
+      const MIN = 60_000;
+      const STEP = { '1m': MIN, '5m': 5 * MIN, '1h': 60 * MIN };
+      const log = (s) => { $('log').textContent = new Date().toISOString().slice(11, 19) + '  ' + s + '\n' + $('log').textContent; };
+
+      // ----- the host's own data: fake 1-minute candles and a fake tick feed -----
+      let simNow = Math.floor(Date.now() / MIN) * MIN; // market clock of the simulation
+      let price = 100;
+      let volume = 0;
+      let history = []; // 1m candles the "server" has
+      const ticks = []; // every tick the feed produced, so other intervals can be rebuilt
+
+      function fakeHistory(count, end, endPrice) {
+        const out = [];
+        let p = endPrice;
+        for (let i = 0; i < count; i++) {
+          const c = p;
+          const o = c * (1 + (Math.random() - 0.5) * 0.004);
+          out.push({ t: end - (i + 1) * MIN, o, h: Math.max(o, c) * (1 + Math.random() * 0.0015), l: Math.min(o, c) * (1 - Math.random() * 0.0015), c, v: Math.round(500 + Math.random() * 1500) });
+          p = o;
+        }
+        return out.reverse();
+      }
+      /** Candles of any interval from the 1m history plus the ticks seen so far. */
+      function candlesFor(tf) {
+        const step = STEP[tf];
+        const map = new Map();
+        const put = (t, o, h, l, c, v) => {
+          const k = Math.floor(t / step) * step;
+          const a = map.get(k);
+          if (!a) map.set(k, { t: k, o, h, l, c, v });
+          else { a.h = Math.max(a.h, h); a.l = Math.min(a.l, l); a.c = c; a.v += v; }
+        };
+        for (const c of history) put(c.t, c.o, c.h, c.l, c.c, c.v);
+        for (const k of ticks) put(k.ts, k.price, k.price, k.price, k.price, k.size);
+        return Array.from(map.values()).sort((a, b) => a.t - b.t);
+      }
+
+      // ----- the chart, used only through its public API -----
+      let chart = null;
+      let before = null;
+      function create() {
+        chart = createChart(box, { interval: '1m', symbol: 'FAKE', indicators: [{ type: 'sma', period: 50 }] });
+        chart.on('needHistory', ({ interval }) => {
+          if (!history.length) return log(`needHistory ${interval}: press "Load history"`);
+          chart.setHistory(candlesFor(interval), interval);
+          log(`needHistory ${interval}: answered with setHistory`);
+        });
+        chart.on('needOlder', ({ interval, before }) => {
+          if (history.length >= 3000) return chart.endOfHistory(interval);
+          const older = fakeHistory(500, history[0].t, history[0].o);
+          history = older.concat(history);
+          chart.mergeHistory(candlesFor(interval).filter((c) => c.t < before), interval);
+          log(`needOlder ${interval}: merged 500 older minutes`);
+        });
+        chart.on('anomaly', (e) => e.active && log('anomaly: ' + e.active.title));
+        document.querySelectorAll('[data-tf]').forEach((b) => b.classList.toggle('on', b.dataset.tf === '1m'));
+        refresh();
+      }
+
+      // ----- feed -----
+      let timer = 0;
+      let speed = 1;
+      let dup = false;
+      let shuffle = false;
+      let buf = [];
+      function send(t) {
+        if (!chart) return;
+        chart.pushUpdate({ ts: t.ts, price: t.price, volume: t.volume });
+        if (dup) chart.pushUpdate({ ts: t.ts, price: t.price, volume: t.volume });
+      }
+      function tick() {
+        simNow += 1000 * speed;
+        price = Math.max(1, price * (1 + (Math.random() - 0.5) * 0.0012 * Math.sqrt(speed)));
+        const size = Math.round(5 + Math.random() * 40 * speed);
+        volume += size;
+        const t = { ts: simNow, price: Math.round(price * 100) / 100, volume, size };
+        ticks.push(t);
+        if (!shuffle) return send(t);
+        buf.push(t);
+        if (buf.length >= 5) { buf.sort(() => Math.random() - 0.5).forEach(send); buf = []; }
+      }
+
+      // ----- buttons -----
+      $('load').onclick = () => {
+        history = fakeHistory(500, simNow, price);
+        ticks.length = 0;
+        chart?.setHistory(candlesFor(chart.interval), chart.interval);
+        log('setHistory: 500 candles');
+      };
+      $('feed').onclick = (e) => {
+        if (timer) { clearInterval(timer); timer = 0; } else timer = setInterval(tick, 1000);
+        e.target.classList.toggle('on', !!timer);
+        e.target.textContent = timer ? 'Stop feed' : 'Start feed (1 tick/s)';
+      };
+      $('fast').onclick = (e) => { speed = speed === 1 ? 30 : 1; e.target.classList.toggle('on', speed > 1); };
+      $('dup').onclick = (e) => { dup = !dup; e.target.classList.toggle('on', dup); };
+      $('shuffle').onclick = (e) => { shuffle = !shuffle; e.target.classList.toggle('on', shuffle); if (!shuffle) { buf.forEach(send); buf = []; } };
+      $('skip').onclick = () => { simNow += 3 * MIN; log('feed skipped 3 minutes: no candles are invented, the time axis shows a gap mark'); };
+      document.querySelectorAll('[data-tf]').forEach((b) => (b.onclick = () => {
+        if (!chart) return;
+        chart.setTimeframe(b.dataset.tf);
+        document.querySelectorAll('[data-tf]').forEach((x) => x.classList.toggle('on', x === b));
+      }));
+      $('w400').onclick = () => { box.style.width = '400px'; chart?.resize(); };
+      $('w100').onclick = () => { box.style.width = '100%'; chart?.resize(); };
+      $('destroy').onclick = () => {
+        if (!chart) return;
+        before = chart.debugResources();
+        chart.destroy();
+        let threw = '';
+        try { chart.setTimeframe('5m'); } catch (err) { threw = err.message; }
+        log(`destroy(): a later call throws "${threw}"`);
+        refresh();
+      };
+      $('recreate').onclick = () => {
+        if (chart) { try { chart.destroy(); } catch {} }
+        before = null;
+        create();
+        if (history.length) chart.setHistory(candlesFor('1m'), '1m');
+        log('recreated');
+      };
+      $('cycle').onclick = async () => {
+        const t0 = performance.now();
+        const nodes = box.childElementCount;
+        let leaked = 0;
+        for (let i = 0; i < 100; i++) {
+          const c = createChart(box, { renderer: i % 2 ? 'svg' : 'canvas' });
+          c.setHistory(history.length ? history : fakeHistory(200, simNow, price), '1m');
+          c.pushUpdate({ ts: simNow, price });
+          if (i % 10 === 0) await new Promise((r) => requestAnimationFrame(r));
+          c.destroy();
+          leaked += Object.values(c.debugResources()).reduce((a, b) => a + b, 0);
+        }
+        log(`100 × create/destroy in ${Math.round(performance.now() - t0)} ms: ${leaked} resources left, ${box.childElementCount - nodes} DOM nodes left`);
+      };
+      const destroyed = () => { try { chart.health(); return false; } catch { return true; } };
+
+      // ----- panels -----
+      function refresh() {
+        if (!chart) return;
+        const res = chart.debugResources();
+        const total = Object.values(res).reduce((a, b) => a + b, 0);
+        const fmt = (o) => Object.entries(o).map(([k, v]) => `${k.padEnd(10)} ${v}`).join('\n');
+        if (destroyed()) {
+          $('health').textContent = 'chart destroyed';
+          $('res').innerHTML = `before destroy()\n${fmt(before ?? {})}\n\nafter destroy()\n${fmt(res)}\n\n<span class="${total === 0 ? 'ok' : 'bad'}">${total === 0 ? 'all 0: nothing left behind' : total + ' still alive'}</span>\nDOM nodes in container: ${box.childElementCount}`;
+          return;
+        }
+        const h = chart.health();
+        $('health').textContent = `interval      ${chart.interval}\ncandles       ${h.candles}\nin view       ${h.visible}\nticks applied ${h.ticks}\nduplicates    ${h.duplicates}\nout of order  ${h.late}\ntoo old       ${h.tooOld}\nrejected      ${h.rejected}\ngaps          ${h.gaps}\nframe         ${h.frameMs.toFixed(1)} ms (${h.renderer})`;
+        $('res').textContent = fmt(res);
+      }
+      setInterval(refresh, 500);
+
+      create();
+      // ?auto=1 loads history and starts the feed straight away (used by embed.html)
+      if (new URLSearchParams(location.search).has('auto')) { $('load').click(); $('feed').click(); }
+    </script>
+  </body>
+</html>

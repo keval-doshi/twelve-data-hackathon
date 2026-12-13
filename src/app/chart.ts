@@ -12,11 +12,12 @@ import { indexOfTime } from '../core/timeScale';
 import { decimalsFor } from '../core/format';
 import type { ScaleMode } from '../core/priceScale';
 import type { Series } from '../data/aggregator';
-import type { DataHub, HubEvent } from '../data/hub';
+import type { HubEvent } from '../data/hub';
+import type { ChartSource } from '../data/source';
 import { CanvasRenderer } from '../render/canvas';
 import { SvgRenderer } from '../render/svg';
 import { attachInput, type KeyCommand, type Mods } from '../render/input';
-import { counters, listen, type Renderer } from '../render/track';
+import { counters, Disposer, type Renderer, type ResourceCounts } from '../render/track';
 
 export type RangeKey = '1D' | '1W' | '1M' | '3M' | '1Y' | 'All';
 export type RendererKind = 'canvas' | 'svg';
@@ -24,7 +25,8 @@ export type Tool = 'pan' | 'trendline';
 export type IndicatorSpec = { type: 'sma'; period: number } | { type: 'rsi'; period: number };
 
 export interface ChartOptions {
-  hub: DataHub;
+  hub: ChartSource; // where candles come from: a LocalSource (data pushed in) or the app's DataHub
+  markGaps?: boolean; // mark missing intervals on the time axis (for markets that never close)
   symbol?: string;
   timeframe?: Timeframe;
   renderer?: RendererKind;
@@ -78,6 +80,9 @@ export interface Chart {
   addIndicator(spec: IndicatorSpec): void;
   removeIndicator(type: 'sma' | 'rsi'): void;
   setRenderer(kind: RendererKind): void;
+  resize(w?: number, h?: number): void;
+  debugResources(): ResourceCounts;
+  setMarkGaps(on: boolean): void;
   setChartType(type: 'candles' | 'line'): void;
   setCompare(symbol: string | null): void;
   setTool(tool: Tool): void;
@@ -102,7 +107,7 @@ export interface Chart {
 }
 
 class ChartImpl implements Chart {
-  private hub: DataHub;
+  private hub: ChartSource;
   private root: HTMLDivElement;
   private jumpBtn: HTMLButtonElement;
   private renderer: Renderer;
@@ -117,10 +122,9 @@ class ChartImpl implements Chart {
   private dataDirty = false;
   private baseDirty = true;
   private overlayDirty = true;
-  private raf = 0;
+  private cancelFrame: (() => void) | null = null;
   private destroyed = false;
-  private offs: (() => void)[] = [];
-  private ro: ResizeObserver;
+  private d = new Disposer(); // every listener, timer, frame and observer of this chart
   private listeners = new Map<string, Set<(e: unknown) => void>>();
 
   private series: Series | null = null;
@@ -175,6 +179,7 @@ class ChartImpl implements Chart {
       draft: null,
       alerts: [],
       message: null,
+      markGaps: opts.markGaps ?? false,
     };
 
     this.root = document.createElement('div');
@@ -189,20 +194,19 @@ class ChartImpl implements Chart {
     this.jumpBtn.type = 'button';
     this.jumpBtn.className = 'sv-jump';
     this.jumpBtn.textContent = 'Jump to now →';
-    this.jumpBtn.style.display = 'none';
+    this.jumpBtn.style.cssText = 'display:none;position:absolute;z-index:6;height:28px;padding:0 10px;border:0;border-radius:8px;background:#1e293b;color:#fff;font:600 12px system-ui,sans-serif;cursor:pointer;box-shadow:0 4px 12px rgba(15,23,42,.25)';
     this.root.appendChild(this.jumpBtn);
-    this.offs.push(listen(this.jumpBtn, 'click', () => this.jumpToNow()));
-    this.offs.push(listen(this.jumpBtn, 'pointerdown', (e) => e.stopPropagation()));
+    this.d.listen(this.jumpBtn, 'click', () => this.jumpToNow());
+    this.d.listen(this.jumpBtn, 'pointerdown', (e) => e.stopPropagation());
 
     this.renderer = this.makeRenderer(this.rendererKind);
 
-    this.ro = new ResizeObserver(() => this.measure(true));
-    this.ro.observe(this.root);
-    counters.observers++;
+    this.d.observeResize(this.root, () => this.measure(true));
     this.measure();
 
-    this.offs.push(
-      attachInput(this.root, {
+    attachInput(
+      this.root,
+      {
         hover: (x, y) => this.onHover(x, y),
         leave: () => this.onLeave(),
         dragStart: (x, y, m) => this.onDragStart(x, y, m),
@@ -213,21 +217,20 @@ class ChartImpl implements Chart {
         zoomAt: (x, f) => this.zoomAt(x, f),
         pan: (dx) => this.pan(dx),
         key: (c) => this.onKey(c),
-      }),
+      },
+      this.d,
     );
-    this.offs.push(this.hub.on((e) => this.onHub(e)));
+    this.d.add('listeners', this.hub.on((e) => this.onHub(e)), false);
     // Timers sleep in background tabs and sockets die with the network: re-check on both events.
-    this.offs.push(listen(window, 'online', () => this.hub.nudge()));
+    this.d.listen(window, 'online', () => this.hub.nudge());
     let hiddenAt = 0;
-    this.offs.push(
-      listen(document, 'visibilitychange', () => {
+    this.d.listen(document, 'visibilitychange', () => {
         if (document.hidden) hiddenAt = Date.now();
         else {
           if (hiddenAt && Date.now() - hiddenAt > 30_000) this.hub.nudge();
           this.invalidate(true);
         }
-      }),
-    );
+    });
     counters.charts++;
     if (this.state.symbol) this.reload();
   }
@@ -511,6 +514,25 @@ class ChartImpl implements Chart {
     return () => set!.delete(cb as (e: unknown) => void); // every subscription returns its own remover
   }
 
+  setMarkGaps(on: boolean): void {
+    this.alive();
+    this.state.markGaps = on;
+    this.invalidate(true);
+  }
+
+  /** Fit the container now. With w or h, also sets the chart's own size in CSS pixels (omit both to fill the container). */
+  resize(w?: number, h?: number): void {
+    this.alive();
+    this.root.style.width = w === undefined ? '100%' : w + 'px';
+    this.root.style.height = h === undefined ? '100%' : h + 'px';
+    this.measure(true);
+  }
+
+  /** Live listeners, timers, animation frames and observers owned by this chart. All 0 after destroy(). */
+  debugResources(): ResourceCounts {
+    return this.d.counts();
+  }
+
   destroy(): void {
     if (this.destroyed) return;
     this.destroyed = true;
@@ -520,16 +542,10 @@ class ChartImpl implements Chart {
     this.compare?.release();
     this.compare = null;
     // 2. animation frame
-    if (this.raf) {
-      cancelAnimationFrame(this.raf);
-      counters.frames--;
-      this.raf = 0;
-    }
-    // 3. observers and every pointer, wheel, key, online and visibilitychange listener
-    this.ro.disconnect();
-    counters.observers--;
-    for (const off of this.offs) off();
-    this.offs = [];
+    this.cancelFrame = null;
+    // 3. the frame, the resize observer, long-press timers and every pointer, wheel, key, online and
+    //    visibilitychange listener: all registered in one Disposer
+    this.d.dispose();
     // 4. in-flight REST
     this.abort?.abort();
     this.abort = null;
@@ -572,11 +588,8 @@ class ChartImpl implements Chart {
     // Resizing clears a canvas. Redraw in the same frame so the chart never flashes blank.
     this.baseDirty = true;
     this.overlayDirty = true;
-    if (this.raf) {
-      cancelAnimationFrame(this.raf);
-      this.raf = 0;
-      counters.frames--;
-    }
+    this.cancelFrame?.();
+    this.cancelFrame = null;
     this.draw();
   }
 
@@ -584,11 +597,9 @@ class ChartImpl implements Chart {
     if (this.destroyed) return;
     if (base) this.baseDirty = true;
     this.overlayDirty = true;
-    if (!this.raf) {
-      counters.frames++;
-      this.raf = requestAnimationFrame(() => {
-        this.raf = 0;
-        counters.frames--;
+    if (!this.cancelFrame) {
+      this.cancelFrame = this.d.frame(() => {
+        this.cancelFrame = null;
         this.draw();
       });
     }

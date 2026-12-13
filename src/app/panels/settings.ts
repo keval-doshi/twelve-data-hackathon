@@ -89,7 +89,9 @@ async function runLeakTest(app: App, out: HTMLElement, state: HTMLElement): Prom
   document.body.appendChild(host);
   const heap = () => (performance as unknown as { memory?: { usedJSHeapSize: number } }).memory?.usedJSHeapSize;
   await frame();
-  const before = { ...counters };
+  // the main chart keeps drawing while this runs: its own pending frame is not part of the measurement
+  const snap = () => ({ ...counters, frames: counters.frames - app.chart.debugResources().raf });
+  const before = snap();
   const t0 = performance.now();
   const heapBefore = heap();
   const st = app.chart.getState();
@@ -113,7 +115,7 @@ async function runLeakTest(app: App, out: HTMLElement, state: HTMLElement): Prom
   }
   await frame();
   await frame();
-  const after = { ...counters };
+  const after = snap();
   const heapAfter = heap();
   const row = (name: string, a: number, b: number) => `${name.padEnd(22)} ${String(a).padStart(4)} → ${String(b).padStart(4)}  ${a === b ? 'OK' : 'LEAK'}`;
   const leftover = host.childElementCount;
