@@ -22,6 +22,8 @@ export abstract class BaseFeed implements FeedAdapter {
   protected symbols = new Set<string>();
   protected status: FeedStatus;
   protected attempt = 0;
+  private openedAt: number | null = null;
+  private flaps = 0; // sessions in a row that opened and were closed again within seconds
   protected lastTickAt = 0;
   protected hadSession = false;
   protected started = false;
@@ -124,7 +126,9 @@ export abstract class BaseFeed implements FeedAdapter {
   }
 
   protected opened(): void {
-    this.attempt = 0;
+    // The retry count is only forgiven once a session has lasted (see dropped): a socket that opens and is
+    // closed again within seconds, for example because another tab holds the same key, must keep backing off.
+    this.openedAt = this.p.now();
     this.lastTickAt = this.p.now();
     if (this.hadSession) this.setState('backfilling');
     else {
@@ -137,9 +141,15 @@ export abstract class BaseFeed implements FeedAdapter {
     if (!this.started) return;
     this.hadSession = true; // whatever happens next, a backfill is due
     this.shutdown();
+    const lived = this.openedAt === null ? null : this.p.now() - this.openedAt;
+    this.openedAt = null;
+    if (lived !== null && lived >= 10_000 * this.backoffScale) {
+      this.attempt = 0; // it was a healthy session: start the backoff from the beginning
+      this.flaps = 0;
+    } else if (lived !== null) this.flaps++;
     this.attempt++;
     const delay = backoffDelay(this.attempt, () => this.p.random(), this.backoffScale);
-    this.setState('reconnecting', { attempt: this.attempt, retryAt: this.p.now() + delay, detail: reason });
+    this.setState('reconnecting', { attempt: this.attempt, retryAt: this.p.now() + delay, detail: reason, flapping: this.flaps >= 3 });
     if (this.retryTimer !== null) this.p.clearTimeout(this.retryTimer);
     this.retryTimer = this.p.setTimeout(() => {
       this.retryTimer = null;

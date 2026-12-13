@@ -55,8 +55,11 @@ export class RateLimiter {
     try {
       const raw = storage?.get('sv.credits');
       if (raw) {
-        const saved = JSON.parse(raw) as { day: number; used: number };
+        const saved = JSON.parse(raw) as { day: number; used: number; spends?: number[] };
         if (saved.day === this.dayKey) this.dayUsed = saved.used;
+        // The rolling minute survives a page reload: Twelve Data counts credits per key, not per page load.
+        const now = p.now();
+        if (Array.isArray(saved.spends)) this.spends = saved.spends.filter((t) => typeof t === 'number' && t <= now && now - t < 60_000).sort((a, b) => a - b);
       }
     } catch {
       /* corrupt storage: start from zero */
@@ -138,7 +141,7 @@ export class RateLimiter {
       for (let i = 0; i < job.cost; i++) this.spends.push(now);
       this.dayUsed += job.cost;
       try {
-        this.storage?.set('sv.credits', JSON.stringify({ day: this.dayKey, used: this.dayUsed }));
+        this.storage?.set('sv.credits', JSON.stringify({ day: this.dayKey, used: this.dayUsed, spends: this.spends }));
       } catch {
         /* storage full or blocked */
       }

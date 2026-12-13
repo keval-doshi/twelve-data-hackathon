@@ -24,7 +24,7 @@ or paste the key in **Settings** in the app (stored in this browser only). The k
 | Command | What it does |
 | --- | --- |
 | `npm run dev` | Dev server |
-| `npm test` | 61 unit tests (aggregator, scales, viewport, detector, chaos ground truth, rate limiter) |
+| `npm test` | 62 unit tests (aggregator, scales, viewport, detector, chaos ground truth, rate limiter) |
 | `npm run check` | Purity check + type-check (twice: once with DOM types, once without for `core` and `data`) |
 | `npm run build` | Check, then production build to `dist/` |
 | `npm run fixtures -- AAPL BTC/USD` | Save real history to `public/fixtures` (set `VITE_FIXTURES=1` to develop on zero credits) |
@@ -113,5 +113,7 @@ Useful URL parameters for rehearsal: `?mode=replay&symbol=BTC/USD&tf=1m&speed=20
 - **Regex purity check** rather than an ESLint setup: one small script, no dependencies, plus a second `tsc` pass without DOM types as the real guarantee.
 - **1W is derived from 1D** locally to save API credits.
 - **Twelve Data stamps live ticks to the whole minute, about 27 s behind real time** (measured on the live WebSocket), and sends no volume for crypto. So minute-stamped ticks are never treated as duplicates (the same price twice in a minute is normal), ties are resolved by arrival order, and the HUD reports the delay as an estimate and says so.
+- **One live connection per key.** Twelve Data closes a socket when the same key connects elsewhere, so two tabs kick each other out, and every reconnect costs a backfill credit. A socket that is closed within seconds of opening keeps backing off (up to 30 s) and the app says why. Keep one tab open during the demo.
+- **The credit window survives a reload.** The rolling minute is saved, so reloading the page cannot spend past the limit.
 - **Fixtures first, API second.** With `VITE_FIXTURES=1`, a symbol with no saved fixture falls through to the live API when a key is present.
 - **Rate limiter is set for the free plan** (8 credits a minute) even on a larger plan: slower first load of a full watchlist, but it can never trip the limit on stage.

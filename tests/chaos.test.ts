@@ -204,3 +204,23 @@ describe('rate limiter', () => {
     expect(backoffDelay(3, () => 1)).toBeCloseTo(5200);
   });
 });
+
+describe('rate limiter across a page reload', () => {
+  it('keeps the rolling minute, so a reload cannot spend past 8 credits', async () => {
+    const p = new FakePlatform();
+    const kv = new MemoryKV();
+    const first = new RateLimiter(p, kv);
+    for (let i = 0; i < 6; i++) void first.schedule('a' + i, async () => i);
+    await p.advance(1000);
+    expect(first.usage().minute).toBe(6);
+
+    const second = new RateLimiter(p, kv); // the page reloaded: a new limiter, same key, same minute
+    expect(second.usage().minute).toBe(6);
+    let ran = 0;
+    for (let i = 0; i < 6; i++) void second.schedule('b' + i, async () => ++ran);
+    await p.advance(1000);
+    expect(ran).toBe(2); // only 2 credits were left in this minute
+    await p.advance(61_000);
+    expect(ran).toBe(6);
+  });
+});

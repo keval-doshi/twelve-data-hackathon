@@ -458,7 +458,10 @@ export class DataHub {
     this.prevState = status;
     this.emit({ type: 'status', status });
     if (this.mode === 'live' && status.state === 'reconnecting' && status.attempt === 3) {
-      this.emit({ type: 'notice', level: 'warn', text: 'The WebSocket keeps failing (does this key\'s plan include streaming?). Polling REST prices every 20 s until it connects.' });
+      const text = status.flapping
+        ? 'The live socket keeps being closed right after it opens. Twelve Data allows one connection per key: close other tabs or devices using this key. Retrying more slowly.'
+        : 'The WebSocket keeps failing (does this key\'s plan include streaming?). Polling REST prices every 20 s until it connects.';
+      this.emit({ type: 'notice', level: 'warn', text });
     }
     if (status.state === 'backfilling') void this.runBackfill();
     else if (prev.state === 'stale' && status.state === 'live') {

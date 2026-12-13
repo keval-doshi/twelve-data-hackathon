@@ -57,6 +57,7 @@ export interface FeedStatus {
   state: FeedState;
   since: Ms;
   attempt?: number;
+  flapping?: boolean; // the socket keeps opening and being closed again within seconds
   retryAt?: Ms;
   detail?: string;
 }

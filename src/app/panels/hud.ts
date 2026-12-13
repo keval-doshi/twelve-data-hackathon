@@ -86,7 +86,7 @@ export function initHud(app: App, badge: HTMLElement, panel: HTMLElement) {
     const s = app.chart.stats();
     set('sub', `${sym} · ${replay ? 'replay feed (simulated exchange)' : 'Twelve Data WebSocket + REST'}`);
     set('state', sub ? `${LABEL[st.state]} (${sub})` : LABEL[st.state]);
-    set('delay', h.delayMs === null ? '–' : h.delayApprox ? `about ${Math.round(h.delayMs / 1000)} s (minute-stamped ticks)` : `${Math.round(h.delayMs)} ms`);
+    set('delay', h.delayMs === null ? '–' : h.delayApprox ? 'n/a (minute timestamps)' : `${Math.round(h.delayMs)} ms`);
     set('ups', h.updatesPerSec.toFixed(1));
     set('dupes', String(h.duplicates));
     set('late', String(h.late));
@@ -117,11 +117,10 @@ export function initHud(app: App, badge: HTMLElement, panel: HTMLElement) {
     } else if (st.state === 'idle' || st.state === 'connecting') {
       cls = 'warn';
       msg = st.state === 'connecting' ? 'Connecting to the feed.' : 'No live stream: showing history only.';
-    } else if (h.delayMs !== null && h.delayMs > 5000 && !replay) {
-      cls = h.delayApprox && h.delayMs < 90_000 ? 'ok' : 'warn';
-      msg = h.delayApprox
-        ? `Trust it, with one caveat: this feed runs about ${Math.round(h.delayMs / 1000)} s behind real time and stamps ticks to the minute.`
-        : `Live, but ticks arrive about ${Math.round(h.delayMs / 1000)} s after they happen.`;
+    } else if (h.delayMs !== null && h.delayMs > 5000 && !replay && !h.delayApprox) {
+      // Minute-stamped ticks (Twelve Data) cannot be timed, so no delay warning is raised for them.
+      cls = 'warn';
+      msg = `Live, but ticks arrive about ${Math.round(h.delayMs / 1000)} s after they happen.`;
     }
     v.className = 'verdict ' + cls;
     if (v.textContent !== msg) v.textContent = msg;

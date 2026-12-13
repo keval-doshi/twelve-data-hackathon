@@ -8,6 +8,7 @@ import type { Anomaly } from '../core/detector';
 import type { ScaleMode } from '../core/priceScale';
 import { DataHub, type Mode } from '../data/hub';
 import type { Quote, SearchHit } from '../data/rest';
+import { isMarketOpen } from '../data/market';
 import { KNOWN } from '../data/synthetic';
 import { paintScene } from '../render/canvas';
 import { $, browserPlatform, el, esc, icons, monogram, storage } from './browser';
@@ -150,6 +151,8 @@ function toast(text: string, level: 'info' | 'warn' | 'error' = 'info'): void {
   setTimeout(() => t.remove(), level === 'info' ? 4200 : 7000);
 }
 
+/** The last tick received this session, or null when none has arrived (market closed, or still connecting). */
+const livePrice = (symbol: string): number | null => (hub.recentTicks(symbol).length ? hub.lastPrice(symbol) : null);
 const dec = (symbol: string, price: number) => decimalsFor(price, symbol.includes('/'));
 const displayName = (symbol: string) => quotes.get(symbol)?.name || hub.info(symbol).name || KNOWN[symbol]?.name || symbol;
 
@@ -771,7 +774,10 @@ function refresh(): void {
   const st = chart.getState();
   const cs = st.candles;
   const q = quotes.get(s);
-  const last = hub.lastPrice(s) ?? (cs.length ? cs[cs.length - 1].c : q?.price);
+  // One rule everywhere: the last live tick if any arrived this session, otherwise the official quote.
+  // (With the market closed the chart's last candle can be an after-hours trade, so the header says "at close".)
+  const last = livePrice(s) ?? q?.price ?? (cs.length ? cs[cs.length - 1].c : undefined);
+  const atClose = livePrice(s) === null && !!q && hub.mode === 'live' && !isMarketOpen(hub.info(s), Date.now());
   const d = last !== undefined ? dec(s, last) : 2;
   const prev = q?.prevClose;
   if (last !== undefined) {
@@ -781,11 +787,12 @@ function refresh(): void {
     if (prev) {
       const chg = last - prev;
       const pct = (chg / prev) * 100;
-      const txt = `${chg >= 0 ? '▲' : '▼'} ${formatSigned(chg, d)} (${formatPct(pct)})`;
+      const txt = `${chg >= 0 ? '▲' : '▼'} ${formatSigned(chg, d)} (${formatPct(pct)})${atClose ? ' · at close' : ''}`;
       for (const id of ['#change', '#st-chg']) {
         const n = $(id);
         if (n.textContent !== txt) n.textContent = txt;
         n.className = (id === '#change' ? 'change ' : 'st-chg ') + (chg >= 0 ? 'up' : 'down');
+        n.title = atClose ? 'Official closing price. The last candle on the chart can include after-hours trades.' : '';
       }
     } else {
       setText('#change', '');
@@ -814,7 +821,7 @@ function refresh(): void {
     .forEach((row) => {
       const sym = row.dataset.sym!;
       const wq = quotes.get(sym);
-      const lp = hub.lastPrice(sym) ?? wq?.price;
+      const lp = livePrice(sym) ?? wq?.price;
       const cell = row.querySelector<HTMLElement>('.pct')!;
       if (wq && lp !== undefined && wq.prevClose) {
         const pct = (lp / wq.prevClose - 1) * 100;
