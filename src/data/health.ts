@@ -21,12 +21,16 @@ export class Health {
   lastTickAt: Ms | null = null;
   /** True when the feed stamps ticks to the whole minute (Twelve Data does): per-tick delay cannot be measured exactly. */
   coarse = false;
+  private coarseAt: Ms | null = null;
   private delays: number[] = [];
   private arrivals: number[] = [];
 
   recordTick(delayMs: number, now: Ms, coarse = false): void {
     this.lastTickAt = now;
-    this.coarse = coarse;
+    if (coarse) this.coarseAt = now;
+    // Minute-stamped once, minute-stamped for a while: an occasional polled price must not flip the reading back.
+    this.coarse = this.coarseAt !== null && now - this.coarseAt < 5 * 60_000;
+    if (coarse !== this.coarse) return void this.arrivals.push(now); // do not mix the two kinds of delay sample
     this.delays.push(delayMs);
     if (this.delays.length > 50) this.delays.shift();
     this.arrivals.push(now);

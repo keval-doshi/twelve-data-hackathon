@@ -39,7 +39,7 @@ const root = $('#app');
 root.innerHTML = `
   <header class="topbar">
     <div class="logo">${icons.logo}<span>StockView</span></div>
-    <div class="search">${icons.search}<input id="search" type="search" placeholder="Search stocks (e.g. AAPL, TSLA...)" autocomplete="off" spellcheck="false" aria-label="Search symbols"><div class="search-results" id="search-results" hidden></div></div>
+    <div class="search">${icons.search}<input id="search" type="search" placeholder="Search symbols (e.g. BTC/USD, ETH/USD...)" autocomplete="off" spellcheck="false" aria-label="Search symbols"><div class="search-results" id="search-results" hidden></div></div>
     <div class="spacer"></div>
     <button class="banner" id="banner" hidden></button>
     <div class="seg" id="mode" role="group" aria-label="Data source"><button data-mode="live">Live</button><button data-mode="replay">Replay</button></div>

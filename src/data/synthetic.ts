@@ -42,6 +42,9 @@ export const KNOWN: Record<string, { name: string; price: number; exchange: stri
   DIS: { name: 'The Walt Disney Company', price: 108.2, exchange: 'NYSE', type: 'Common Stock' },
   'BTC/USD': { name: 'Bitcoin US Dollar', price: 91250, exchange: 'Coinbase Pro', type: 'Digital Currency' },
   'ETH/USD': { name: 'Ethereum US Dollar', price: 3120.5, exchange: 'Coinbase Pro', type: 'Digital Currency' },
+  'SOL/USD': { name: 'Solana US Dollar', price: 182.4, exchange: 'Coinbase Pro', type: 'Digital Currency' },
+  'XRP/USD': { name: 'XRP US Dollar', price: 2.14, exchange: 'Coinbase Pro', type: 'Digital Currency' },
+  'BNB/USD': { name: 'BNB US Dollar', price: 642.3, exchange: 'Binance', type: 'Digital Currency' },
   'EUR/USD': { name: 'Euro / US Dollar', price: 1.1642, exchange: 'Forex', type: 'Physical Currency' },
 };
 

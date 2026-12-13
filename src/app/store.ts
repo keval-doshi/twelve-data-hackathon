@@ -24,14 +24,14 @@ export interface Settings {
 export const MAX_WATCH = 5; // free and Grow plans: one connection, up to 8 symbols
 
 const defaults: Settings = {
-  symbol: 'AAPL',
-  timeframe: '1h',
+  symbol: 'BTC/USD', // crypto trades around the clock, so the live feed always has ticks
+  timeframe: '1m',
   scaleMode: 'auto',
   chartType: 'candles',
   sma: true,
   rsi: true,
   renderer: 'canvas',
-  watchlist: ['AAPL', 'BTC/USD', 'TSLA', 'MSFT', 'GOOGL'],
+  watchlist: ['BTC/USD', 'ETH/USD', 'SOL/USD', 'XRP/USD', 'BNB/USD'],
   alerts: {},
   apiKey: '',
   mode: null,
@@ -39,7 +39,7 @@ const defaults: Settings = {
   detectorVol: 3,
 };
 
-const KEY = 'sv.settings';
+const KEY = 'sv.settings.v2'; // v2: crypto defaults
 
 export function loadSettings(): Settings {
   try {
