@@ -41,8 +41,17 @@ export function clampViewport(vp: Viewport, last: number, width: number): Viewpo
 /** Zoom by `factor`, keeping the candle under pixel x under pixel x. */
 export function zoomAt(vp: Viewport, x: number, factor: number, last: number, width: number): Viewport {
   const idx = indexOfX(vp, x, last, width);
-  const barSpacing = Math.min(MAX_BAR_SPACING, Math.max(MIN_BAR_SPACING, vp.barSpacing * factor));
-  const rightOffset = idx - last + (width - x - barSpacing / 2) / barSpacing;
+  // Zooming out stops once every loaded candle fits in most of the plot, so the data never shrinks into a corner.
+  const floor = Math.max(MIN_BAR_SPACING, Math.min(vp.barSpacing, (width * 0.85) / (last + 1)));
+  const barSpacing = Math.min(MAX_BAR_SPACING, Math.max(floor, vp.barSpacing * factor));
+  let rightOffset = idx - last + (width - x - barSpacing / 2) / barSpacing;
+  const bars = width / barSpacing;
+  if (factor < 1) {
+    // Zooming out must not open a growing empty gap on the right: the pointer anchor gives way first.
+    const gapPx = Math.max(vp.rightOffset * vp.barSpacing, width * 0.12);
+    rightOffset = Math.min(rightOffset, gapPx / barSpacing);
+    if (last + rightOffset - bars < 0) rightOffset = Math.min(rightOffset, Math.max(bars * 0.1, bars - last - 1)); // no empty space on both sides
+  }
   return clampViewport({ barSpacing, rightOffset }, last, width);
 }
 

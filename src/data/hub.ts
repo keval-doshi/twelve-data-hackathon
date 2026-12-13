@@ -456,6 +456,9 @@ export class DataHub {
     const prev = this.prevState;
     this.prevState = status;
     this.emit({ type: 'status', status });
+    if (this.mode === 'live' && status.state === 'reconnecting' && status.attempt === 3) {
+      this.emit({ type: 'notice', level: 'warn', text: 'The WebSocket keeps failing (does this key\'s plan include streaming?). Polling REST prices every 20 s until it connects.' });
+    }
     if (status.state === 'backfilling') void this.runBackfill();
     else if (prev.state === 'stale' && status.state === 'live') {
       // Ticks are flowing again, but whatever happened during the silence was missed.

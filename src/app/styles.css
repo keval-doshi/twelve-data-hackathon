@@ -330,7 +330,7 @@ input {
 }
 .hud-grid {
   display: grid;
-  grid-template-columns: 1fr auto;
+  grid-template-columns: minmax(150px, 1fr) minmax(0, auto);
   row-gap: 7px;
   column-gap: 12px;
 }
@@ -506,7 +506,7 @@ input {
 .toolbar {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 4px;
   padding: 0 12px;
   border-bottom: 1px solid var(--line);
   min-width: 0;
@@ -528,6 +528,14 @@ input {
   font-weight: 700;
   flex: none;
 }
+.toolbar .icon-btn {
+  width: 30px;
+  height: 30px;
+  flex: none;
+}
+.toolbar .tool-sep {
+  margin: 0 3px;
+}
 .sym-btn:hover {
   background: #f4f5fa;
 }
@@ -536,7 +544,7 @@ input {
   font-weight: 700;
   letter-spacing: -0.02em;
   font-variant-numeric: tabular-nums;
-  margin-left: 6px;
+  margin-left: 2px;
   flex: none;
 }
 .change {
@@ -551,13 +559,13 @@ input {
   border: 1px solid var(--line);
   border-radius: 8px;
   padding: 2px;
-  margin-left: 10px;
+  margin-left: 6px;
   flex: none;
 }
 .tf button {
   height: 28px;
-  min-width: 34px;
-  padding: 0 8px;
+  min-width: 30px;
+  padding: 0 6px;
   border-radius: 6px;
   color: #334155;
   font-weight: 500;
@@ -789,7 +797,7 @@ input {
 }
 .st-rows {
   display: grid;
-  grid-template-columns: 1fr auto;
+  grid-template-columns: minmax(150px, 1fr) minmax(0, auto);
   row-gap: 7px;
   margin-top: 12px;
 }
@@ -871,8 +879,8 @@ input {
 /* ---------- chaos lab ---------- */
 .chaos {
   position: fixed;
-  left: 240px;
-  bottom: 66px;
+  left: 12px;
+  bottom: 12px;
   width: 372px;
   padding: 14px;
   z-index: 50;

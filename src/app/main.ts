@@ -66,13 +66,11 @@ root.innerHTML = `
         <div class="tf" id="tf" role="group" aria-label="Timeframe">${TIMEFRAMES.map((t) => `<button data-tf="${t}">${t}</button>`).join('')}</div>
         <button class="icon-btn" id="type-btn" title="Chart type: candles / line" aria-label="Chart type">${icons.candles}</button>
         <span class="tool-sep"></span>
-        <button class="btn" id="ind-btn" style="border:0">${icons.indicators}<span>Indicators</span>${icons.chevron}</button>
+        <button class="btn" id="ind-btn" style="border:0;padding:0 8px">${icons.indicators}<span>Indicators</span></button>
         <button class="icon-btn" id="undo-btn" title="Undo (Ctrl+Z)" aria-label="Undo" disabled>${icons.undo}</button>
         <button class="icon-btn" id="redo-btn" title="Redo (Ctrl+Y)" aria-label="Redo" disabled>${icons.redo}</button>
-        <button class="icon-btn" id="settings-btn" title="Settings" aria-label="Settings">${icons.gear}</button>
-        <span class="tool-sep"></span>
         <button class="icon-btn" id="draw-btn" title="Draw a trendline" aria-label="Draw a trendline">${icons.pencil}</button>
-        <button class="btn small" id="svg-btn" title="Draw the same scene with a different renderer">${icons.layers}<span>Canvas</span></button>
+        <button class="icon-btn" id="settings-btn" title="Settings" aria-label="Settings">${icons.gear}</button>
         <span class="spacer"></span>
         <button class="icon-btn" id="fs-chart-btn" title="Chart fullscreen" aria-label="Chart fullscreen">${icons.expand}</button>
       </div>
@@ -83,6 +81,7 @@ root.innerHTML = `
         <span class="tool-sep" style="margin:0 6px"></span>
         <div id="ranges" style="display:flex;gap:2px">${RANGES.map((r) => `<button class="flat" data-r="${r}">${r}</button>`).join('')}</div>
         <span class="spacer"></span>
+        <button class="flat" id="svg-btn" title="Draw the same scene with a different renderer">${icons.layers}<span>Canvas</span></button>
         <span class="clock" id="clock"></span>
         <div class="scale" id="scale" style="display:flex"><button class="flat" data-m="percent">%</button><button class="flat" data-m="log">log</button><button class="flat" data-m="auto">auto</button></div>
       </div>

@@ -176,8 +176,8 @@ function seriesPrims(f: Frame, th: Theme, P: Prim[]): void {
     for (let i = f.from; i <= f.to; i++) pts.push(f.x(i), priceToY(ps, cs[i].c));
     if (pts.length >= 4) {
       const bottom = L.main.y + L.main.h;
-      P.push({ k: 'path', pts: [pts[0], bottom, ...pts, pts[pts.length - 2], bottom], fill: 'rgba(124,58,237,0.07)', close: true });
-      P.push({ k: 'path', pts, stroke: th.accent, width: 1.6 });
+      P.push({ k: 'path', pts: [pts[0], bottom, ...pts, pts[pts.length - 2], bottom], fill: 'rgba(37,99,235,0.07)', close: true });
+      P.push({ k: 'path', pts, stroke: '#2563eb', width: 1.6 });
     }
     return;
   }
@@ -601,7 +601,7 @@ export function buildOverlay(f: Frame, th: Theme = lightTheme): { prims: Prim[];
     const bh = lines.length * 17 + 12;
     const bx = 10;
     const by = L.main.y + 36;
-    P.push({ k: 'rect', x: bx, y: by, w: bw, h: bh, fill: 'rgba(255,255,255,0.94)', stroke: '#e2e8f0', r: 8 });
+    P.push({ k: 'rect', x: bx, y: by, w: bw, h: bh, fill: '#ffffff', stroke: '#e2e8f0', r: 8 });
     lines.forEach((ln, k) => {
       P.push({ k: 'text', x: bx + 11, y: by + 15 + k * 17, s: ln.s, color: ln.color, align: 'left', size: 11.5, weight: ln.weight ?? (k === 0 ? 400 : 500) });
     });

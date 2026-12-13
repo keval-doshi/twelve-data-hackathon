@@ -196,7 +196,7 @@ class ChartImpl implements Chart {
 
     this.renderer = this.makeRenderer(this.rendererKind);
 
-    this.ro = new ResizeObserver(() => this.measure());
+    this.ro = new ResizeObserver(() => this.measure(true));
     this.ro.observe(this.root);
     counters.observers++;
     this.measure();
@@ -561,13 +561,23 @@ class ChartImpl implements Chart {
     return kind === 'svg' ? new SvgRenderer(this.root) : new CanvasRenderer(this.root);
   }
 
-  private measure(): void {
+  private measure(sync = false): void {
     if (this.destroyed) return;
     const w = Math.max(1, Math.floor(this.root.clientWidth));
     const h = Math.max(1, Math.floor(this.root.clientHeight));
+    if (sync && w === this.size.width && h === this.size.height) return;
     this.size = { width: w, height: h };
     this.renderer.resize(w, h);
-    this.invalidate(true);
+    if (!sync) return this.invalidate(true);
+    // Resizing clears a canvas. Redraw in the same frame so the chart never flashes blank.
+    this.baseDirty = true;
+    this.overlayDirty = true;
+    if (this.raf) {
+      cancelAnimationFrame(this.raf);
+      this.raf = 0;
+      counters.frames--;
+    }
+    this.draw();
   }
 
   private invalidate(base = false): void {
