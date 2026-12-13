@@ -84,6 +84,9 @@ export class ReplayProvider implements HistoryProvider {
       sigma = Math.min(0.002, Math.max(0.0003, Math.sqrt(ss / (tail.length - 1) / mins)));
       const vpm = vs / (tail.length - 1) / mins;
       if (vpm > 0) s.volPerMin = vpm;
+      // Real history without volume (Twelve Data sends none for crypto): the replay must not invent any,
+      // or the new candles would look like a volume spike next to the old ones.
+      else if (s.real.size) s.volPerMin = 0;
     }
     this.feed.initSymbol(symbol, { ts: t0, price: price0, sigma, volPerMin: s.volPerMin });
     return s;
@@ -196,7 +199,7 @@ export class ReplayProvider implements HistoryProvider {
       open,
       high: Math.max(open, s.price0) * 1.004,
       low: Math.min(open, s.price0) * 0.996,
-      volume: Math.round(s.volPerMin * 390 * (0.6 + rnd() * 0.6)),
+      volume: Math.round(s.volPerMin * 390 * (0.6 + rnd() * 0.6)), // 0 when the symbol has no volume
       prevClose,
       asOf: this.feed.simNow(symbol),
     };

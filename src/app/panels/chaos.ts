@@ -113,7 +113,10 @@ export function initChaos(app: App, panel: HTMLElement, button: HTMLElement) {
     panel.hidden = !open;
     button.classList.toggle('on', open);
     if (open) refresh();
-  };
+  };  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && open) toggle(false);
+  });
+
   button.addEventListener('click', () => {
     if (app.hub.mode !== 'replay') {
       app.toast('Chaos lab runs on the replay feed. Switch to Replay first.', 'info');

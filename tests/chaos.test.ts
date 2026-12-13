@@ -224,3 +224,18 @@ describe('rate limiter across a page reload', () => {
     expect(ran).toBe(6);
   });
 });
+
+describe('shuffle with a full watchlist', () => {
+  it('still reorders ticks of each symbol when five symbols share the feed', async () => {
+    const { p, hub } = await boot();
+    const others = ['MSFT', 'TSLA', 'GOOGL', 'BTC/USD'].map((s) => hub.watch(s));
+    await p.advance(2000);
+    hub.replay!.setChaos({ shuffle: true });
+    await p.advance(60_000);
+    expect(hub.health('AAPL').late).toBeGreaterThan(10);
+    const r = check(hub);
+    expect(r.mismatches).toEqual([]);
+    others.forEach((off) => off());
+    hub.destroy();
+  });
+});

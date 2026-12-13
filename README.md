@@ -24,7 +24,7 @@ or paste the key in **Settings** in the app (stored in this browser only). The k
 | Command | What it does |
 | --- | --- |
 | `npm run dev` | Dev server |
-| `npm test` | 62 unit tests (aggregator, scales, viewport, detector, chaos ground truth, rate limiter) |
+| `npm test` | 63 unit tests (aggregator, scales, viewport, detector, chaos ground truth, rate limiter) |
 | `npm run check` | Purity check + type-check (twice: once with DOM types, once without for `core` and `data`) |
 | `npm run build` | Check, then production build to `dist/` |
 | `npm run fixtures -- AAPL BTC/USD` | Save real history to `public/fixtures` (set `VITE_FIXTURES=1` to develop on zero credits) |

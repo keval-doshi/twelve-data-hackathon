@@ -50,6 +50,9 @@ export function initHud(app: App, badge: HTMLElement, panel: HTMLElement) {
     badge.setAttribute('aria-expanded', String(open));
   };
   badge.addEventListener('click', () => toggle());
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && open) toggle(false);
+  });
   document.addEventListener('pointerdown', (e) => {
     if (open && !panel.contains(e.target as Node) && !badge.contains(e.target as Node)) toggle(false);
   });

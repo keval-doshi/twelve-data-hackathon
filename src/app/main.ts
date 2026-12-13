@@ -8,7 +8,6 @@ import type { Anomaly } from '../core/detector';
 import type { ScaleMode } from '../core/priceScale';
 import { DataHub, type Mode } from '../data/hub';
 import type { Quote, SearchHit } from '../data/rest';
-import { isMarketOpen } from '../data/market';
 import { KNOWN } from '../data/synthetic';
 import { paintScene } from '../render/canvas';
 import { $, browserPlatform, el, esc, icons, monogram, storage } from './browser';
@@ -124,7 +123,9 @@ chart.setChartType(settings.chartType);
 chart.setAlerts(settings.alerts[settings.symbol] ?? []);
 
 const quotes = new Map<string, Quote>();
-const dayStats = new Map<string, { high: number; low: number; vol: number | null }>();
+// Day high / low. `pend` holds a tick that broke the range by more than 1% in one step: it only counts
+// if the next tick stays near it, so a single bad print never becomes the day's low.
+const dayStats = new Map<string, { high: number; low: number; vol: number | null; prev: number | null; pend: number | null }>();
 let compareSymbol: string | null = null;
 let activeRange: RangeKey | null = null;
 let anomalies: Anomaly[] = [];
@@ -162,7 +163,7 @@ function fetchQuote(symbol: string): void {
     .quote(symbol)
     .then((q) => {
       quotes.set(symbol, q);
-      if (!dayStats.has(symbol)) dayStats.set(symbol, { high: q.high, low: q.low, vol: null });
+      if (!dayStats.has(symbol)) dayStats.set(symbol, { high: q.high, low: q.low, vol: null, prev: null, pend: null });
     })
     .catch(() => {
       /* the header falls back to candle data */
@@ -632,8 +633,22 @@ const offHub = hub.on((e) => {
   } else if (e.type === 'tick' && !e.late) {
     const d = dayStats.get(e.tick.symbol);
     if (d) {
-      if (e.tick.price > d.high) d.high = e.tick.price;
-      if (e.tick.price < d.low) d.low = e.tick.price;
+      const p = e.tick.price;
+      const near = (a: number, b: number) => Math.abs(a / b - 1) < 0.01;
+      if (d.pend !== null) {
+        if (near(p, d.pend)) {
+          d.high = Math.max(d.high, d.pend);
+          d.low = Math.min(d.low, d.pend);
+        }
+        d.pend = null;
+      }
+      if (p > d.high || p < d.low) {
+        if (d.prev === null || near(p, d.prev)) {
+          d.high = Math.max(d.high, p);
+          d.low = Math.min(d.low, p);
+        } else d.pend = p;
+      }
+      d.prev = p;
       if (e.tick.dayVolume !== undefined) d.vol = e.tick.dayVolume;
     }
   }
@@ -776,8 +791,10 @@ function refresh(): void {
   const q = quotes.get(s);
   // One rule everywhere: the last live tick if any arrived this session, otherwise the official quote.
   // (With the market closed the chart's last candle can be an after-hours trade, so the header says "at close".)
-  const last = livePrice(s) ?? q?.price ?? (cs.length ? cs[cs.length - 1].c : undefined);
-  const atClose = livePrice(s) === null && !!q && hub.mode === 'live' && !isMarketOpen(hub.info(s), Date.now());
+  // The header reads the same number as the chart's price pill: the latest candle's close. That is ordered by
+  // tick timestamp, so a tick that arrives late can never put an old price in the header.
+  const fromChart = st.symbol === s && cs.length > 0;
+  const last = fromChart ? cs[cs.length - 1].c : (livePrice(s) ?? q?.price);
   const d = last !== undefined ? dec(s, last) : 2;
   const prev = q?.prevClose;
   if (last !== undefined) {
@@ -787,12 +804,11 @@ function refresh(): void {
     if (prev) {
       const chg = last - prev;
       const pct = (chg / prev) * 100;
-      const txt = `${chg >= 0 ? '▲' : '▼'} ${formatSigned(chg, d)} (${formatPct(pct)})${atClose ? ' · at close' : ''}`;
+      const txt = `${chg >= 0 ? '▲' : '▼'} ${formatSigned(chg, d)} (${formatPct(pct)})`;
       for (const id of ['#change', '#st-chg']) {
         const n = $(id);
         if (n.textContent !== txt) n.textContent = txt;
         n.className = (id === '#change' ? 'change ' : 'st-chg ') + (chg >= 0 ? 'up' : 'down');
-        n.title = atClose ? 'Official closing price. The last candle on the chart can include after-hours trades.' : '';
       }
     } else {
       setText('#change', '');

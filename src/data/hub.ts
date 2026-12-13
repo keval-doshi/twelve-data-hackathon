@@ -474,18 +474,24 @@ export class DataHub {
   private async runBackfill(): Promise<void> {
     const run = ++this.backfillRun;
     const gen = this.gen;
+    const current = () => gen === this.gen && run === this.backfillRun && !this.destroyed;
     for (const ss of this.symbols.values()) if (!ss.buffer) ss.buffer = [];
-    let ok = false;
-    for (let attempt = 0; attempt < 3 && !ok; attempt++) {
-      try {
-        await Promise.all(Array.from(this.symbols.entries()).map(([symbol, ss]) => (ss.series.size ? this.reconcile(symbol) : Promise.resolve())));
-        ok = true;
-      } catch {
-        await sleep(this.p, 2000);
+    const work = (async () => {
+      for (let attempt = 0; attempt < 3; attempt++) {
+        try {
+          await Promise.all(Array.from(this.symbols.entries()).map(([symbol, ss]) => (ss.series.size ? this.reconcile(symbol) : Promise.resolve())));
+          return;
+        } catch {
+          await sleep(this.p, 2000);
+        }
+        if (!current()) return;
       }
-      if (gen !== this.gen || run !== this.backfillRun || this.destroyed) return;
-    }
-    if (!ok) this.emit({ type: 'notice', level: 'warn', text: 'Backfill failed: a gap may remain until the next sync.' });
+      this.emit({ type: 'notice', level: 'warn', text: 'Backfill failed: a gap may remain until the next sync.' });
+    })();
+    // Ticks are held back while REST fills the gap, but never for long: if REST is slow or out of credits,
+    // the chart goes live again after 6 s and the gap is merged in when the answer arrives.
+    await Promise.race([work, sleep(this.p, 6000)]);
+    if (!current()) return;
     for (const ss of this.symbols.values()) {
       const buf = ss.buffer;
       ss.buffer = null;
@@ -589,7 +595,7 @@ export class DataHub {
     const ss = this.sym(symbol);
     if (q.name && q.name !== symbol) ss.info.name = q.name;
     if (ss.lastPrice === null) ss.lastPrice = q.price;
-    if (this.mode === 'live' && !this.fixtures) saveJSON(this.storage, key, q);
+    if (this.mode === 'live') saveJSON(this.storage, key, q); // a reload inside 10 minutes costs no quote credits
     return q;
   }
 

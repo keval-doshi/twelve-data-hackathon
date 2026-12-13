@@ -52,6 +52,7 @@ export function detectAnomalies(
   const sg = new Float64Array(m + 1);
   const sg2 = new Float64Array(m + 1);
   const sv = new Float64Array(m + 1);
+  const svn = new Float64Array(m + 1); // how many candles carry volume at all
   const rs = new Float64Array(m);
   const gs = new Float64Array(m);
   for (let i = lo; i < n; i++) {
@@ -66,6 +67,7 @@ export function detectAnomalies(
     sg[k + 1] = sg[k] + g;
     sg2[k + 1] = sg2[k] + g * g;
     sv[k + 1] = sv[k] + candles[i].v;
+    svn[k + 1] = svn[k] + (candles[i].v > 0 ? 1 : 0);
   }
 
   for (let i = start; i < n; i++) {
@@ -83,7 +85,10 @@ export function detectAnomalies(
     const prev = candles[i - 1].c;
     const zr = (rs[k] - meanR) / stdR;
     const zrange = (gs[k] - meanG) / stdG;
-    const volRatio = hasVolume && avgV > 0 ? c.v / avgV : 0;
+    // Volume only counts when most of the lookback has volume. A history without it (crypto on Twelve Data)
+    // next to a few candles with it would otherwise read as a spike.
+    const volKnown = hasVolume && avgV > 0 && (svn[k] - svn[a]) / w >= 0.8;
+    const volRatio = volKnown ? c.v / avgV : 0;
     const unusual = Math.abs(zr) >= cfg.z || zrange >= cfg.z || volRatio >= cfg.volRatio;
     if (!unusual) continue;
 

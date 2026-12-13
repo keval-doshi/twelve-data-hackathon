@@ -246,7 +246,7 @@ function seriesPrims(f: Frame, th: Theme, P: Prim[]): void {
   if (upW.length) P.push({ k: 'segs', d: upW, stroke: th.up, width: 1 });
   if (dnW.length) P.push({ k: 'segs', d: dnW, stroke: th.down, width: 1 });
   // Suspect wicks are drawn dashed and faded, and are left out of auto-scale.
-  if (susW.length) P.push({ k: 'segs', d: susW, stroke: 'rgba(249,115,22,0.55)', width: 1, dash: [3, 3] });
+  if (susW.length) P.push({ k: 'segs', d: susW, stroke: 'rgba(249,115,22,0.9)', width: 1.5, dash: [4, 3] });
   if (upB.length) P.push({ k: 'rects', d: upB, fill: th.up });
   if (dnB.length) P.push({ k: 'rects', d: dnB, fill: th.down });
 }

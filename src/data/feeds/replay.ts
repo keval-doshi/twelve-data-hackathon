@@ -48,7 +48,7 @@ export class ReplayFeed extends BaseFeed {
   private stopLoop: (() => void) | null = null;
   private down = false;
   private downUntil = 0;
-  private shuffleBuf: Tick[] = [];
+  private shuffleBufs = new Map<string, Tick[]>(); // one window per symbol: mixing symbols would shuffle nothing
   private wrong: { factor: number; ticksLeft: number } | null = null;
   private burstTimers: unknown[] = [];
   private recordings = new Map<string, number[]>();
@@ -69,7 +69,7 @@ export class ReplayFeed extends BaseFeed {
       dayVol: 0,
       dayKey: Math.floor(init.ts / DAY),
       sigma: init.sigma ?? 0.0006,
-      volPerMin: init.volPerMin ?? 20_000,
+      volPerMin: init.volPerMin ?? 20_000, // 0 = this symbol reports no volume
       decimals: priceDecimals(init.price),
       rnd: mulberry32(hashStr(symbol) ^ 0x9e3779b9),
       drift: 0,
@@ -167,13 +167,13 @@ export class ReplayFeed extends BaseFeed {
     }
     this.down = false;
     this.chaos.paused = false; // a fresh connection clears a silent socket
-    this.shuffleBuf = [];
+    this.shuffleBufs.clear();
     if (!this.stopLoop) this.stopLoop = every(this.p, TICK_MS, () => this.step());
     this.p.setTimeout(() => this.started && !this.down && this.opened(), 120);
   }
 
   protected shutdown(): void {
-    this.shuffleBuf = [];
+    this.shuffleBufs.clear();
   }
 
   close(): void {
@@ -233,9 +233,11 @@ export class ReplayFeed extends BaseFeed {
       boost = sim.volBoost;
       sim.boostLeft--;
     }
-    const size = Math.max(1, Math.round(sim.volPerMin * dtMin * boost * Math.exp(0.6 * gauss(sim.rnd))));
-    sim.dayVol += size;
-    return { symbol: sim.symbol, ts: sim.ts, price, dayVolume: sim.dayVol, receivedAt: sim.ts + 20 + Math.round(sim.rnd() * 60) };
+    const noise = Math.exp(0.6 * gauss(sim.rnd)); // drawn either way, so the price path does not depend on volume
+    const receivedAt = sim.ts + 20 + Math.round(sim.rnd() * 60);
+    if (sim.volPerMin <= 0) return { symbol: sim.symbol, ts: sim.ts, price, receivedAt };
+    sim.dayVol += Math.max(1, Math.round(sim.volPerMin * dtMin * boost * noise));
+    return { symbol: sim.symbol, ts: sim.ts, price, dayVolume: sim.dayVol, receivedAt };
   }
 
   private deliver(clean: Tick): void {
@@ -249,21 +251,27 @@ export class ReplayFeed extends BaseFeed {
       if (--this.wrong.ticksLeft <= 0) this.wrong = null;
     }
     if (this.chaos.shuffle) {
-      this.shuffleBuf.push(t);
-      if (this.shuffleBuf.length >= 5) this.flushShuffle();
+      let buf = this.shuffleBufs.get(t.symbol);
+      if (!buf) this.shuffleBufs.set(t.symbol, (buf = []));
+      buf.push(t);
+      if (buf.length >= 5) this.flushShuffle(t.symbol);
       return;
     }
     this.emitWithDup(t);
   }
 
-  private flushShuffle(): void {
-    const buf = this.shuffleBuf;
-    this.shuffleBuf = [];
-    for (let i = buf.length - 1; i > 0; i--) {
-      const j = Math.floor(this.p.random() * (i + 1));
-      [buf[i], buf[j]] = [buf[j], buf[i]];
+  private flushShuffle(symbol?: string): void {
+    const keys = symbol ? [symbol] : Array.from(this.shuffleBufs.keys());
+    for (const key of keys) {
+      const buf = this.shuffleBufs.get(key);
+      if (!buf || !buf.length) continue;
+      this.shuffleBufs.set(key, []);
+      for (let i = buf.length - 1; i > 0; i--) {
+        const j = Math.floor(this.p.random() * (i + 1));
+        [buf[i], buf[j]] = [buf[j], buf[i]];
+      }
+      buf.forEach((t, k) => this.emitWithDup({ ...t, receivedAt: t.receivedAt + k * 40 }));
     }
-    buf.forEach((t, k) => this.emitWithDup({ ...t, receivedAt: t.receivedAt + k * 40 }));
   }
 
   private emitWithDup(t: Tick): void {
