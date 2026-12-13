@@ -113,6 +113,7 @@ function assetType(t: string | undefined): AssetType | undefined {
 
 export class RestProvider implements HistoryProvider {
   private base = 'https://api.twelvedata.com';
+  private missing = new Set<string>(); // fixtures that were looked for and not found
   constructor(
     private p: Platform,
     private limiter: RateLimiter,
@@ -120,10 +121,20 @@ export class RestProvider implements HistoryProvider {
   ) {}
 
   private async call<T>(path: string, params: Record<string, string>, o: FetchOpts | undefined, fixture: string): Promise<T> {
-    if (this.cfg.fixtures) {
-      const res = await this.p.fetch(`${this.cfg.fixtureBase ?? ''}/fixtures/${fixture}.json`, { signal: o?.signal });
-      if (!res.ok) throw new ApiError(res.status, `No fixture saved for ${fixture}. Run "npm run fixtures" or turn VITE_FIXTURES off.`);
-      return (await res.json()) as T;
+    if (this.cfg.fixtures && !this.missing.has(fixture)) {
+      // Fixtures first. A missing file (dev servers answer with the HTML page) falls through to the API when there is a key.
+      let found: T | null = null;
+      try {
+        const res = await this.p.fetch(`${this.cfg.fixtureBase ?? ''}/fixtures/${fixture}.json`, { signal: o?.signal });
+        if (res.ok) found = (await res.json()) as T;
+      } catch (e) {
+        if (e instanceof AbortError || (e as { name?: string })?.name === 'AbortError') throw e;
+      }
+      if (found !== null) return found;
+      this.missing.add(fixture);
+      if (!this.cfg.apiKey) throw new ApiError(404, `No fixture saved for ${fixture}. Run "npm run fixtures" or turn VITE_FIXTURES off.`);
+    } else if (this.cfg.fixtures && !this.cfg.apiKey) {
+      throw new ApiError(404, `No fixture saved for ${fixture}. Run "npm run fixtures" or turn VITE_FIXTURES off.`);
     }
     if (!this.cfg.apiKey) throw new ApiError(401, 'No Twelve Data API key. Add one in Settings, or use Replay mode.');
     const qs = Object.keys(params)

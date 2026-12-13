@@ -24,7 +24,7 @@ or paste the key in **Settings** in the app (stored in this browser only). The k
 | Command | What it does |
 | --- | --- |
 | `npm run dev` | Dev server |
-| `npm test` | 59 unit tests (aggregator, scales, viewport, detector, chaos ground truth, rate limiter) |
+| `npm test` | 61 unit tests (aggregator, scales, viewport, detector, chaos ground truth, rate limiter) |
 | `npm run check` | Purity check + type-check (twice: once with DOM types, once without for `core` and `data`) |
 | `npm run build` | Check, then production build to `dist/` |
 | `npm run fixtures -- AAPL BTC/USD` | Save real history to `public/fixtures` (set `VITE_FIXTURES=1` to develop on zero credits) |
@@ -112,4 +112,6 @@ Useful URL parameters for rehearsal: `?mode=replay&symbol=BTC/USD&tf=1m&speed=20
 - **Index-based x-axis** (no gaps for nights and weekends) over a time-proportional axis: simpler hit-testing and what traders expect.
 - **Regex purity check** rather than an ESLint setup: one small script, no dependencies, plus a second `tsc` pass without DOM types as the real guarantee.
 - **1W is derived from 1D** locally to save API credits.
-- **Not verified against a paid plan.** REST history and quotes were tested against the live API. WebSocket streaming needs a real key (the public demo key is refused), so the streaming path is covered by tests against a fake socket and the replay feed, and falls back to REST polling when a plan cannot stream a symbol.
+- **Twelve Data stamps live ticks to the whole minute, about 27 s behind real time** (measured on the live WebSocket), and sends no volume for crypto. So minute-stamped ticks are never treated as duplicates (the same price twice in a minute is normal), ties are resolved by arrival order, and the HUD reports the delay as an estimate and says so.
+- **Fixtures first, API second.** With `VITE_FIXTURES=1`, a symbol with no saved fixture falls through to the live API when a key is present.
+- **Rate limiter is set for the free plan** (8 credits a minute) even on a larger plan: slower first load of a full watchlist, but it can never trip the limit on stage.

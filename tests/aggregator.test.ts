@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyTick, newSeries, TickPipeline } from '../src/data/aggregator';
+import { applyTick, newSeries, TickDeduper, TickPipeline } from '../src/data/aggregator';
 import { mergeRest } from '../src/data/candleStore';
 import { mulberry32 } from '../src/data/synthetic';
 import type { Tick, Timeframe } from '../src/core/types';
@@ -135,5 +135,30 @@ describe('REST merge', () => {
     r.lastTickTs = t0 + 10_000; // REST snapshot is older than our last tick
     mergeRest(s, [r], { mode: 'backfill', formingT: t0 });
     expect(s.candles[0]).toMatchObject({ h: 103, l: 98, c: 101 });
+  });
+});
+
+describe('minute-stamped ticks (Twelve Data live feed)', () => {
+  it('keeps a repeated price inside one minute, so the close is right', () => {
+    const d = new TickDeduper();
+    const s = newSeries('BTC/USD', '1m', 'UTC');
+    const ts = 1_797_158_160_000; // a whole minute, no volume: the shape of a real Twelve Data crypto tick
+    const prices = [100, 101, 100, 100, 99, 100];
+    let dropped = 0;
+    for (const price of prices) {
+      const t = { symbol: 'BTC/USD', ts, price, receivedAt: ts + 30_000 };
+      if (d.seen(t)) dropped++;
+      else applyTick(s, t);
+    }
+    expect(dropped).toBe(0);
+    expect(s.candles).toHaveLength(1);
+    expect(s.candles[0]).toMatchObject({ o: 100, h: 101, l: 99, c: 100 });
+  });
+
+  it('still drops exact duplicates of ticks that carry a real timestamp', () => {
+    const d = new TickDeduper();
+    const t = { symbol: 'AAPL', ts: 1_797_158_163_000, price: 10, dayVolume: 500, receivedAt: 0 };
+    expect(d.seen(t)).toBe(false);
+    expect(d.seen({ ...t })).toBe(true);
   });
 });

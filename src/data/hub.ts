@@ -2,7 +2,7 @@
 // REST gives the official candles, ticks keep the last one moving, and every reconnect
 // passes through a backfill so no gap is left behind.
 import { MINUTE, type Candle, type FeedStatus, type Ms, type Tick, type Timeframe } from '../core/types';
-import { newSeries, TickPipeline, type Series } from './aggregator';
+import { isCoarse, newSeries, TickPipeline, type Series } from './aggregator';
 import { loadCandles, loadJSON, saveCandles, saveJSON, TTLCache } from './cache';
 import { mergeRest, updateWeeklyTail, weeklyFromDaily } from './candleStore';
 import type { BaseFeed } from './feeds/base';
@@ -38,6 +38,7 @@ export interface HubHealth extends HealthSnapshot {
   credits: LimiterUsage;
   mode: Mode;
   polling: boolean;
+  delayApprox: boolean; // ticks are stamped per minute, so the delay is an estimate
 }
 
 interface SymbolState {
@@ -433,7 +434,7 @@ export class DataHub {
     const res = ss.pipeline.ingest(tick, base);
     if (!res) return; // duplicate: counted, never applied twice
     const late = ss.pipeline.counters.late > lateBefore;
-    ss.health.recordTick(Math.max(0, tick.receivedAt - tick.ts), this.p.now());
+    ss.health.recordTick(Math.max(0, tick.receivedAt - tick.ts), this.p.now(), isCoarse(tick));
     if (!late) ss.lastPrice = tick.price;
     ss.recent.push(tick);
     if (ss.recent.length > 40) ss.recent.splice(0, ss.recent.length - 40);
@@ -546,6 +547,7 @@ export class DataHub {
       revised: ss.health.revised,
       confirmed: ss.health.confirmed,
       delayMs: ss.health.delay(),
+      delayApprox: ss.health.coarse,
       updatesPerSec: ss.health.updatesPerSec(now),
       lastTickAt: ss.health.lastTickAt,
       status: this.status(symbol),

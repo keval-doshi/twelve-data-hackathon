@@ -19,11 +19,14 @@ export class Health {
   revised = 0;
   confirmed = 0;
   lastTickAt: Ms | null = null;
+  /** True when the feed stamps ticks to the whole minute (Twelve Data does): per-tick delay cannot be measured exactly. */
+  coarse = false;
   private delays: number[] = [];
   private arrivals: number[] = [];
 
-  recordTick(delayMs: number, now: Ms): void {
+  recordTick(delayMs: number, now: Ms, coarse = false): void {
     this.lastTickAt = now;
+    this.coarse = coarse;
     this.delays.push(delayMs);
     if (this.delays.length > 50) this.delays.shift();
     this.arrivals.push(now);
@@ -33,6 +36,8 @@ export class Health {
   delay(): number | null {
     if (!this.delays.length) return null;
     const s = this.delays.slice().sort((a, b) => a - b);
+    // Minute-stamped ticks look up to 60 s older than they are. The smallest gap, seen right after the stamp rolls over, is the real delay.
+    if (this.coarse) return s[0];
     const m = s.length >> 1;
     return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
   }

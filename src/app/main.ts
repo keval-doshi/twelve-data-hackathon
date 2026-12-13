@@ -739,7 +739,9 @@ function renderTrades(): void {
   for (let i = ticks.length - 1; i >= from; i--) {
     const t = ticks[i];
     const up = t.price >= ticks[i - 1].price;
-    html += `<span class="tm">${fmtTimeSec(t.ts)}</span><span class="px">${formatPrice(t.price, dec(s, t.price))}</span><span class="ar ${up ? 'up' : 'down'}">${up ? '▲' : '▼'}</span>`;
+    // Twelve Data stamps ticks to the whole minute: show when the tick arrived instead.
+    const when = t.ts % 60_000 === 0 && t.receivedAt ? t.receivedAt : t.ts;
+    html += `<span class="tm">${fmtTimeSec(when)}</span><span class="px">${formatPrice(t.price, dec(s, t.price))}</span><span class="ar ${up ? 'up' : 'down'}">${up ? '▲' : '▼'}</span>`;
   }
   box.innerHTML = html;
 }

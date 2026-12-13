@@ -138,6 +138,11 @@ export function applyTick(s: Series, tick: Tick): ApplyKind {
  * Twelve Data sends no sequence numbers, so a duplicate is a tick with the same
  * symbol, timestamp, price and day volume. The last 5,000 keys are remembered.
  */
+/** Twelve Data stamps live ticks to the whole minute and sends no volume for crypto and forex. */
+export function isCoarse(t: Tick): boolean {
+  return t.dayVolume === undefined && t.ts % 60_000 === 0;
+}
+
 export class TickDeduper {
   private set = new Set<string>();
   private ring: string[] = [];
@@ -146,6 +151,10 @@ export class TickDeduper {
 
   /** Returns true when this exact tick was already seen. */
   seen(t: Tick): boolean {
+    // Minute-stamped ticks without volume cannot be told apart from a real repeat of the same price
+    // (A, B, A within one minute is normal), so they are never dropped. A true duplicate of one is harmless:
+    // it cannot change open, high, low or close.
+    if (isCoarse(t)) return false;
     const key = t.symbol + '|' + t.ts + '|' + t.price + '|' + (t.dayVolume ?? '');
     if (this.set.has(key)) return true;
     if (this.ring.length < this.cap) this.ring.push(key);
