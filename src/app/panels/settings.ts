@@ -39,7 +39,7 @@ export function openSettings(app: App, focusKey = false): void {
     </div>
     <div class="field">
       <label>destroy() leak test</label>
-      <div class="inline"><button class="btn" data-a="leak">Create and destroy 100 charts</button><span class="muted" data-k="leak-state"></span></div>
+      <div class="inline"><button class="btn" data-a="leak">Destroy / Recreate × 100</button><span class="muted" data-k="leak-state"></span></div>
       <div class="leak-out" data-k="leak" hidden></div>
     </div>
     <div class="field" style="margin-bottom:0">
@@ -90,6 +90,7 @@ async function runLeakTest(app: App, out: HTMLElement, state: HTMLElement): Prom
   const heap = () => (performance as unknown as { memory?: { usedJSHeapSize: number } }).memory?.usedJSHeapSize;
   await frame();
   const before = { ...counters };
+  const t0 = performance.now();
   const heapBefore = heap();
   const st = app.chart.getState();
   out.hidden = false;
@@ -127,7 +128,7 @@ async function runLeakTest(app: App, out: HTMLElement, state: HTMLElement): Prom
   ];
   if (heapBefore !== undefined && heapAfter !== undefined) lines.push(`JS heap                ${(heapBefore / 1e6).toFixed(1)} MB → ${(heapAfter / 1e6).toFixed(1)} MB (before GC)`);
   const pass = before.listeners === after.listeners && before.observers === after.observers && before.frames === after.frames && before.charts === after.charts && leftover === 0 && threw;
-  out.textContent = lines.join('\n') + `\n\n${pass ? 'PASS: 100 charts created and destroyed with nothing left behind.' : 'FAIL: something was left behind.'}`;
+  out.textContent = lines.join('\n') + `\n\n${pass ? `PASS: 100 charts created and destroyed in ${((performance.now() - t0) / 1000).toFixed(1)} s with nothing left behind.` : 'FAIL: something was left behind.'}`;
   state.textContent = pass ? 'passed' : 'failed';
   host.remove();
 }

@@ -531,7 +531,7 @@ export function buildOverlay(f: Frame, th: Theme = lightTheme): { prims: Prim[];
         P.push({ k: 'path', pts: [ax, cy + h, x, yHigh - 7], stroke: red, width: 1.3 });
         P.push({ k: 'path', pts: [x - 4, yHigh - 12, x + 4, yHigh - 12, x, yHigh - 5], fill: red, close: true });
       }
-      if (L.volume && cd.v > 0) {
+      if (L.volume && cd.v > 0 && !sus) {
         const vTop = L.volume.y + L.volume.h - Math.max(1, (cd.v / f.volMax) * (L.volume.h - 6));
         if (vTop - 6 > yLow + 6) {
           P.push({ k: 'line', x1: x, y1: yLow + 4, x2: x, y2: vTop - 9, stroke: red, width: 1.3 });

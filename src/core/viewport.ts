@@ -33,7 +33,9 @@ export function clampViewport(vp: Viewport, last: number, width: number): Viewpo
   const barSpacing = Math.min(MAX_BAR_SPACING, Math.max(MIN_BAR_SPACING, vp.barSpacing));
   const keep = Math.min(MIN_VISIBLE, last + 1);
   const minOffset = keep - 1 - last; // at least `keep` candles stay on the left side
-  const maxOffset = Math.max(minOffset, width / barSpacing - keep); // ...and on the right side
+  // ...and on the right side. A plot that has not been measured yet (width 1 before the first frame, for
+  // example when the tab loads in the background) must not clamp at all, or the view would open in the past.
+  const maxOffset = width < 40 ? Infinity : Math.max(minOffset, width / barSpacing - keep);
   const rightOffset = Math.min(maxOffset, Math.max(minOffset, vp.rightOffset));
   return { barSpacing, rightOffset };
 }

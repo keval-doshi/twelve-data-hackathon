@@ -4,7 +4,7 @@
 // Uses one WebSocket connection: close the app first, because Twelve Data drops older connections.
 import { mkdir, writeFile } from 'node:fs/promises';
 
-const key = process.env.VITE_TWELVE_DATA_KEY;
+const key = process.env.VITE_TWELVE_DATA_KEY ?? process.env.VITE_TWELVEDATA_KEY;
 if (!key) {
   console.error('Set VITE_TWELVE_DATA_KEY in .env first.');
   process.exit(1);

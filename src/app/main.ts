@@ -21,7 +21,7 @@ import { loadSettings, MAX_WATCH, saveSettings } from './store';
 
 const settings = loadSettings();
 const params = new URLSearchParams(location.search);
-const envKey = (import.meta.env.VITE_TWELVE_DATA_KEY as string | undefined) ?? '';
+const envKey = ((import.meta.env.VITE_TWELVE_DATA_KEY ?? import.meta.env.VITE_TWELVEDATA_KEY) as string | undefined) ?? ''; // either spelling works
 const fixtures = import.meta.env.VITE_FIXTURES === '1';
 const apiKey = settings.apiKey || envKey;
 let mode: Mode = (params.get('mode') as Mode | null) ?? settings.mode ?? 'live';

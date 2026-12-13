@@ -115,3 +115,12 @@ describe('scene', () => {
     }
   });
 });
+
+describe('viewport before the first measurement', () => {
+  it('stays on the latest candle when the plot width is not known yet', () => {
+    const vp = clampViewport(defaultViewport(), 4999, 1);
+    expect(isLastVisible(vp)).toBe(true);
+    // once the real width arrives the view is still on the latest candle
+    expect(isLastVisible(clampViewport(vp, 4999, 900))).toBe(true);
+  });
+});
