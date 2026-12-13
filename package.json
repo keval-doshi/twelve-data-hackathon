@@ -1,0 +1,20 @@
+{
+  "name": "stockview",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "npm run check && vite build",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "check": "node scripts/check-pure.ts && tsc --noEmit && tsc --noEmit -p tsconfig.pure.json",
+    "fixtures": "node --env-file-if-exists=.env scripts/save-fixtures.mjs",
+    "record": "node --env-file-if-exists=.env scripts/record-ticks.mjs"
+  },
+  "devDependencies": {
+    "typescript": "^5.7.0",
+    "vite": "^6.0.0",
+    "vitest": "^3.0.0"
+  }
+}
